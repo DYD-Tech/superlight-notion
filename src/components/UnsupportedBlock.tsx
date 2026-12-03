@@ -1,4 +1,5 @@
 import { notionPageUrl } from '@shared/ids'
+import { pushSupportView } from '../supportNav'
 
 export function UnsupportedBlock({
   block,
@@ -17,6 +18,15 @@ export function UnsupportedBlock({
           在 Notion 中打开
         </a>
       ) : null}
+      <a
+        href="?view=support"
+        onClick={(event) => {
+          event.preventDefault()
+          pushSupportView(true)
+        }}
+      >
+        查看支持范围
+      </a>
     </div>
   )
 }

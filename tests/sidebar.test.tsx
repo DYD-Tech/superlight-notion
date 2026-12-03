@@ -138,17 +138,27 @@ describe('Sidebar', () => {
   it('has a section label, search row with shortcut hint and a workspace footer', async () => {
     const onToggleTheme = vi.fn()
     const onLogout = vi.fn()
+    const onOpenSupport = vi.fn()
     const el = await render(
-      <Sidebar {...base} workspaceName="Acme" onToggleTheme={onToggleTheme} onLogout={onLogout} darkMode={false} />
+      <Sidebar
+        {...base}
+        workspaceName="Acme"
+        onToggleTheme={onToggleTheme}
+        onLogout={onLogout}
+        onOpenSupport={onOpenSupport}
+        darkMode={false}
+      />
     )
     expect(el.querySelector('.sidebar-heading')?.textContent).toBe('页面')
     expect(el.querySelector('.sidebar-kbd')?.textContent).toMatch(/K/)
     expect(el.querySelector('.workspace-label')?.textContent).toBe('Acme')
     expect(el.querySelector('.workspace-avatar')?.textContent).toBe('A')
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.footer-btn'))
-    expect(buttons.map((b) => b.textContent)).toEqual(['深色', '退出'])
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['支持范围', '深色', '退出'])
     buttons[0]!.click()
     buttons[1]!.click()
+    buttons[2]!.click()
+    expect(onOpenSupport).toHaveBeenCalledTimes(1)
     expect(onToggleTheme).toHaveBeenCalledTimes(1)
     expect(onLogout).toHaveBeenCalledTimes(1)
   })

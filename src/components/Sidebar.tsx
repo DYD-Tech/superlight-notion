@@ -23,7 +23,8 @@ export function Sidebar({
   workspaceName,
   darkMode,
   onToggleTheme,
-  onLogout
+  onLogout,
+  onOpenSupport
 }: {
   pages: SearchPage[]
   currentId: string | null
@@ -37,6 +38,7 @@ export function Sidebar({
   darkMode?: boolean
   onToggleTheme?: () => void
   onLogout?: () => void
+  onOpenSupport?: () => void
 }) {
   const tree = useMemo(() => buildPageTree(pages), [pages])
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -135,6 +137,12 @@ export function Sidebar({
             <span className="workspace-label">{workspaceName || 'Notion'}</span>
           </div>
           <div className="sidebar-footer-actions">
+            {onOpenSupport ? (
+              <button type="button" className="footer-btn" onClick={onOpenSupport} title="查看支持范围">
+                <ScopeIcon />
+                支持范围
+              </button>
+            ) : null}
             {showReauth ? (
               <a className="footer-btn" href="/api/oauth/start" title="授权更多页面">
                 授权更多
@@ -247,6 +255,16 @@ function Chevron({ open }: { open: boolean }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  )
+}
+
+function ScopeIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+      <rect x="2.5" y="3" width="11" height="2.2" rx="0.6" fill="currentColor" />
+      <rect x="2.5" y="7" width="11" height="2.2" rx="0.6" fill="currentColor" opacity="0.75" />
+      <rect x="2.5" y="11" width="7.5" height="2.2" rx="0.6" fill="currentColor" opacity="0.5" />
     </svg>
   )
 }

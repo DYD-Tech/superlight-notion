@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ExtendedRecordMap } from 'notion-types'
 import { toUuid } from '@shared/ids'
 import type { DatabaseView, SearchPage } from '@shared/types'
@@ -13,6 +13,9 @@ import { Breadcrumb } from './components/Breadcrumb'
 import { Sidebar } from './components/Sidebar'
 import { pathTo } from './pageTree'
 import type { SaveStatus as Status } from './editor/saveQueue'
+import { isSupportView, pushSupportView } from './supportNav'
+
+const SupportScopePanel = lazy(() => import('./components/SupportScopePanel'))
 
 function pageIdFromUrl(): string | null {
   const p = new URLSearchParams(window.location.search).get('p')
@@ -59,6 +62,7 @@ export default function App() {
     window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
   )
   const [loadingPage, setLoadingPage] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(() => isSupportView())
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode)
@@ -148,6 +152,7 @@ export default function App() {
 
   useEffect(() => {
     const onPop = () => {
+      setSupportOpen(isSupportView())
       const id = pageIdFromUrl()
       if (id) setPageId(id)
     }
@@ -155,10 +160,22 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  const openSupport = useCallback(() => {
+    if (!isSupportView()) pushSupportView(true)
+    else setSupportOpen(true)
+  }, [])
+
+  const closeSupport = useCallback(() => {
+    if (isSupportView()) pushSupportView(false)
+    else setSupportOpen(false)
+  }, [])
+
   const onSelect = (id: string) => {
     const uuid = toUuid(id)
     if (!uuid) return
     setSidebarOpen(false)
+    if (isSupportView()) pushSupportView(false)
+    else setSupportOpen(false)
     setPageId(uuid)
     void loadPage(uuid, true)
   }
@@ -177,8 +194,8 @@ export default function App() {
   }, [recordMap, pageId])
 
   useEffect(() => {
-    document.title = title
-  }, [title])
+    document.title = supportOpen ? '支持范围' : title
+  }, [title, supportOpen])
 
   const trail = useMemo(() => pathTo(pages, pageId), [pages, pageId])
 
@@ -228,22 +245,35 @@ export default function App() {
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((v) => !v)}
         onLogout={logout}
+        onOpenSupport={openSupport}
       />
       <div className="main">
         <header className="topbar">
-          <Breadcrumb trail={trail} title={title} onSelect={onSelect} />
+          {supportOpen ? (
+            <nav className="breadcrumb" aria-label="页面路径">
+              <span className="crumb current" aria-current="page">
+                支持范围
+              </span>
+            </nav>
+          ) : (
+            <Breadcrumb trail={trail} title={title} onSelect={onSelect} />
+          )}
           <div className="topbar-actions">
-            <SaveStatus status={status} message={statusMsg} />
-            {pageId ? (
-              <a
-                className="open-notion"
-                href={`https://www.notion.so/${pageId.replace(/-/g, '')}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                在 Notion 中打开
-              </a>
-            ) : null}
+            {supportOpen ? null : (
+              <>
+                <SaveStatus status={status} message={statusMsg} />
+                {pageId ? (
+                  <a
+                    className="open-notion"
+                    href={`https://www.notion.so/${pageId.replace(/-/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    在 Notion 中打开
+                  </a>
+                ) : null}
+              </>
+            )}
           </div>
         </header>
         {error ? (
@@ -254,28 +284,36 @@ export default function App() {
             </button>
           </div>
         ) : null}
-        {loadingPage && !recordMap ? <div className="centered muted">正在打开页面…</div> : null}
-        {recordMap && pageId ? (
-          <PageView
-            pageId={pageId}
-            recordMap={recordMap}
-            rootPageId={rootPageId}
-            darkMode={darkMode}
-            blockTimes={blockTimes}
-            lazyBlockIds={lazyBlockIds}
-            databases={databases}
-            onRecordMap={setRecordMap}
-            onBlockTimes={(times) => setBlockTimes((prev) => ({ ...prev, ...times }))}
-            onLazyBlockIds={(ids) => setLazyBlockIds((prev) => Array.from(new Set([...prev, ...ids])))}
-            onDatabases={(incoming) => setDatabases((prev) => ({ ...prev, ...incoming }))}
-            onStatus={(s, m) => {
-              setStatus(s)
-              setStatusMsg(m)
-            }}
-            onNeedRefresh={refresh}
-          />
+        {supportOpen ? (
+          <Suspense fallback={<div className="centered muted">正在打开支持范围…</div>}>
+            <SupportScopePanel onClose={closeSupport} />
+          </Suspense>
         ) : (
-          !loadingPage && <div className="centered muted">选择左侧的一个页面开始阅读。</div>
+          <>
+            {loadingPage && !recordMap ? <div className="centered muted">正在打开页面…</div> : null}
+            {recordMap && pageId ? (
+              <PageView
+                pageId={pageId}
+                recordMap={recordMap}
+                rootPageId={rootPageId}
+                darkMode={darkMode}
+                blockTimes={blockTimes}
+                lazyBlockIds={lazyBlockIds}
+                databases={databases}
+                onRecordMap={setRecordMap}
+                onBlockTimes={(times) => setBlockTimes((prev) => ({ ...prev, ...times }))}
+                onLazyBlockIds={(ids) => setLazyBlockIds((prev) => Array.from(new Set([...prev, ...ids])))}
+                onDatabases={(incoming) => setDatabases((prev) => ({ ...prev, ...incoming }))}
+                onStatus={(s, m) => {
+                  setStatus(s)
+                  setStatusMsg(m)
+                }}
+                onNeedRefresh={refresh}
+              />
+            ) : (
+              !loadingPage && <div className="centered muted">选择左侧的一个页面开始阅读。</div>
+            )}
+          </>
         )}
         {payload && loadingPage ? <div className="progress-bar" /> : null}
         <RequestMeter />

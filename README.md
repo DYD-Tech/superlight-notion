@@ -18,7 +18,7 @@ Everyday use is different, too: people mainly read notes, and dictate or direct 
 
 **Cannot:** drag-and-drop reordering, database cell editing, table editing, column editing, synced-block editing, comments, multiplayer realtime collaboration, or uploading images or files. Full block-editor libraries (BlockNote, TipTap, Lexical, and the like) are also not included, so the page does not get heavy.
 
-Unsupported blocks show a placeholder and a “Open in Notion” link. `PageView` maps `Collection` to a read-only `DatabaseTable`, `Equation` to a lazily loaded KaTeX renderer (block and inline), and `Pdf` to a lightweight file link card. `Modal` remains `UnsupportedBlock`.
+Unsupported blocks show a placeholder with “Open in Notion” and “查看支持范围” (support scope) links. `PageView` maps `Collection` to a read-only `DatabaseTable`, `Equation` to a lazily loaded KaTeX renderer (block and inline), and `Pdf` to a lightweight file link card. `Modal` remains `UnsupportedBlock`.
 
 ## Hard limitations（硬性限制）
 
@@ -39,7 +39,7 @@ To make first page loads faster and stay within the rate budget, prefer a flat n
 - Avoid deep page nesting. In default `notion-compat`, each extra level used to cost 2 additional ancestor-chain breadcrumb requests. The latest optimizations removed that upward crawl, but a shallow structure is still cleaner and easier to maintain.
 - Keep sibling blocks on a single page at or under 100, so `blocks.children.list` does not paginate (one request per 100 blocks).
 - In OAuth mode the sidebar uses `POST /v1/search` (`filter.object = page`) with `page_size` 100. When there are 100 or fewer authorized pages, a single request returns the full nested tree (including `parent.page_id`). The frontend assembles that into a collapsible tree; it does not need per-level fetches.
-- Sidebar page icons come from the `icon` field already in that search response (emoji as plain text; Notion-hosted file / custom emoji icons through `/api/img`; external and native `notion.so/icons` icons loaded directly, all `loading="lazy"`, falling back to a document glyph). They add **no** Notion API requests — only browser image fetches, and only for rows near the viewport. `Ctrl/Cmd+K` focuses the sidebar search (it still inserts a link while a block is being edited).
+- Sidebar page icons come from the `icon` field already in that search response (emoji as plain text; Notion-hosted file / custom emoji icons through `/api/img`; external and native `notion.so/icons` icons loaded directly, all `loading="lazy"`, falling back to a document glyph). They add **no** Notion API requests — only browser image fetches, and only for rows near the viewport. `Ctrl/Cmd+K` focuses the sidebar search (it still inserts a link while a block is being edited). The sidebar footer has a **支持范围** entry that opens an in-app comparison of what Superlight supports versus official Notion, with **no** Notion API requests.
 
 ## Recent optimizations（近期核心优化记录）
 
