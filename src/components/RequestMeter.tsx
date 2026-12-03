@@ -13,6 +13,7 @@ const ACTION_LABEL: Record<string, string> = {
   sidebar_load: '侧边栏',
   database_query: '数据库查询',
   toggle_expand: '展开折叠',
+  breadcrumb: '面包屑',
   block_edit: '编辑块',
   block_append: '插入块',
   block_delete: '删除块',

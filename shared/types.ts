@@ -1,3 +1,4 @@
+import type { AncestorRef } from './ancestors'
 import type { PageIcon } from './icons'
 
 export const EDITABLE_OFFICIAL_TYPES = [
@@ -70,6 +71,11 @@ export interface SearchPage {
   id: string
   title: string
   parentId: string | null
+  /**
+   * Set only when the parent is a database, data source or block (not a page),
+   * so the breadcrumb knows where to keep climbing without an extra lookup.
+   */
+  parentRef?: AncestorRef | null
   /** Notion's own page icon, taken from data we already fetch. */
   icon?: PageIcon | null
 }

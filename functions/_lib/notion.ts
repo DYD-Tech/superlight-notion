@@ -2,6 +2,7 @@ import { convertPage, NotionCompatAPI } from 'notion-compat'
 import type { ExtendedRecordMap } from 'notion-types'
 import { APPEND_CHILDREN_MAX, DATABASE_QUERY_PAGE_SIZE, type DatabaseView } from '../../shared/types'
 import { databaseTitleFromSchema, emptyDatabaseView, orderDatabaseProperties } from '../../shared/database'
+import { parentRefFromNotion, type AncestorRef } from '../../shared/ancestors'
 import { parsePageId, toUuid } from '../../shared/ids'
 import { HttpError } from './env'
 import { requestWith429Retry, type SleepFn } from './rateLimit'
@@ -31,6 +32,7 @@ export interface OfficialBlock {
     page_id?: string
     block_id?: string
     database_id?: string
+    data_source_id?: string
     workspace?: boolean
   }
   [key: string]: unknown
@@ -259,6 +261,8 @@ export interface RecordMapResult {
   lastEditedTime: string | null
   lazyBlockIds: string[]
   databases: Record<string, DatabaseView>
+  /** Where the page says its parent is; lets the breadcrumb climb without re-fetching the page. */
+  parentRef: AncestorRef | null
 }
 
 export interface BlockChildrenResult {
@@ -598,7 +602,14 @@ export async function fetchRecordMap(client: NotionClient, rawPageId: string): P
   const maps = await resolveLean(deduped, pageId, page)
   const recordMap = buildRecordMap(pageId, maps, { page, children: maps.rootChildren })
   const lastEditedTime = page.last_edited_time || findBlockTime(recordMap, pageId)
-  return { pageId, recordMap, lastEditedTime, lazyBlockIds: maps.lazyBlockIds, databases: maps.databases }
+  return {
+    pageId,
+    recordMap,
+    lastEditedTime,
+    lazyBlockIds: maps.lazyBlockIds,
+    databases: maps.databases,
+    parentRef: parentRefFromNotion(page.parent)
+  }
 }
 
 export async function fetchBlockChildren(

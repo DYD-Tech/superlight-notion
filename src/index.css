@@ -397,6 +397,7 @@ a { color: var(--accent); }
   font: inherit;
 }
 button.crumb:hover { background: var(--hover); color: var(--ink); }
+.crumb.static { cursor: default; }
 .crumb.current {
   color: var(--ink);
   cursor: default;

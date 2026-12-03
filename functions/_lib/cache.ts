@@ -14,7 +14,7 @@ export interface CacheStore {
 }
 
 export function pageCacheKey(pageId: string, tenant = 'internal'): string {
-  return `page:v2:${tenant}:${pageId}`
+  return `page:v3:${tenant}:${pageId}`
 }
 
 export function blockChildrenCacheKey(blockId: string, tenant = 'internal'): string {

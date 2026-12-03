@@ -1,3 +1,12 @@
+import {
+  ANCESTOR_KNOWN_MAX,
+  ANCESTOR_MAX_HOPS,
+  parentRefFromNotion,
+  type AncestorNode,
+  type AncestorRef,
+  type AncestorsResponse
+} from '../../shared/ancestors'
+import { databaseTitleFromSchema } from '../../shared/database'
 import { splitRichTextItems } from '../../shared/richText'
 import { toUuid, notionPageUrl } from '../../shared/ids'
 import { normalizePageIcon } from '../../shared/icons'
@@ -167,6 +176,15 @@ function searchPageParentId(parent: OfficialPage['parent'] | undefined): string 
   return null
 }
 
+/** Only non-page parents (block / database / data source) need a ref; page parents use parentId. */
+function searchPageParentRef(
+  parent: OfficialPage['parent'] | undefined
+): { parentRef: AncestorRef } | Record<string, never> {
+  if (parent?.type === 'page_id') return {}
+  const ref = parentRefFromNotion(parent)
+  return ref ? { parentRef: ref } : {}
+}
+
 async function listPagesBySearch(client: NotionClient, query: string): Promise<SearchPage[]> {
   const pages: SearchPage[] = []
   const seen = new Set<string>()
@@ -187,6 +205,7 @@ async function listPagesBySearch(client: NotionClient, query: string): Promise<S
         id: page.id,
         title: pageTitle(page),
         parentId: searchPageParentId(page.parent),
+        ...searchPageParentRef(page.parent),
         icon: normalizePageIcon(page.icon)
       })
     }
@@ -481,4 +500,134 @@ export async function handleDebugMetrics(ctx: PagesContext): Promise<Response> {
   } catch (err) {
     return errorResponse(err)
   }
+}
+
+
+const ANCESTOR_TTL_SECONDS = PAGE_CACHE_TTL_SECONDS
+
+function ancestorCacheKey(id: string, tenant: string): string {
+  return `ancestor:v1:${tenant}:${id.replace(/-/g, '').toLowerCase()}`
+}
+
+async function resolveAncestorNode(
+  client: NotionClient,
+  ref: AncestorRef,
+  id: string
+): Promise<AncestorNode> {
+  try {
+    if (ref.type === 'page') {
+      const page = await client.pages.retrieve({ page_id: id })
+      return {
+        id,
+        kind: 'page',
+        title: pageTitle(page),
+        icon: normalizePageIcon(page.icon),
+        parent: parentRefFromNotion(page.parent)
+      }
+    }
+    if (ref.type === 'database') {
+      const db = await client.databases.retrieve({ database_id: id })
+      return {
+        id,
+        kind: 'database',
+        title: databaseTitleFromSchema(db),
+        icon: normalizePageIcon(db.icon),
+        parent: parentRefFromNotion(db.parent as OfficialPage['parent'])
+      }
+    }
+    if (ref.type === 'block') {
+      const block = await client.blocks.retrieve({ block_id: id })
+      return { id, kind: 'block', title: '', parent: parentRefFromNotion(block.parent) }
+    }
+  } catch (err) {
+    // Not shared with the connection (or gone): stop climbing, keep what we have.
+    if (err instanceof HttpError && (err.status === 404 || err.status === 403)) {
+      return { id, kind: ref.type, title: '', parent: null, unreachable: true }
+    }
+    throw err
+  }
+  // data_source parents are not returned by the pinned API version; nothing to retrieve.
+  return { id, kind: ref.type, title: '', parent: null, unreachable: true }
+}
+
+/**
+ * POST /api/ancestors — climb from `start` one request per hop until the workspace,
+ * a page the client already has (`known`), an unreadable ancestor, a loop, or the hop cap.
+ * Resolved hops are cached per tenant, so siblings share them.
+ */
+export async function handleAncestors(ctx: PagesContext): Promise<Response> {
+  let body: { start?: { type?: string; id?: string }; known?: unknown; max?: unknown }
+  try {
+    body = (await ctx.request.json()) as typeof body
+  } catch {
+    return json({ error: '无效的请求' }, 400)
+  }
+  const startType = body.start?.type
+  const startId = toUuid(String(body.start?.id ?? ''))
+  if (
+    !startId ||
+    (startType !== 'page' && startType !== 'database' && startType !== 'block' && startType !== 'data_source')
+  ) {
+    return json({ error: '无效的起点' }, 400)
+  }
+  const known = new Set<string>()
+  if (Array.isArray(body.known)) {
+    for (const raw of body.known.slice(0, ANCESTOR_KNOWN_MAX)) {
+      const uuid = toUuid(String(raw))
+      if (uuid) known.add(uuid)
+    }
+  }
+  const requested = typeof body.max === 'number' && Number.isFinite(body.max) ? Math.floor(body.max) : ANCESTOR_MAX_HOPS
+  const max = Math.min(ANCESTOR_MAX_HOPS, Math.max(1, requested))
+
+  return withNotion(ctx, async (client, access) => {
+    const cache = createCache(ctx.env, await openCacheApi())
+    const nodes: AncestorNode[] = []
+    const seen = new Set<string>()
+    let reachedId: string | null = null
+    let truncated = false
+    let ref: AncestorRef | null = { type: startType, id: startId }
+    while (ref) {
+      const id = toUuid(ref.id)
+      if (!id || seen.has(id)) {
+        truncated = Boolean(id)
+        break
+      }
+      seen.add(id)
+      if (ref.type === 'page' && known.has(id)) {
+        reachedId = id
+        break
+      }
+      if (nodes.length >= max) {
+        truncated = true
+        break
+      }
+      const key = ancestorCacheKey(id, access.tenant)
+      let node: AncestorNode | null = null
+      const hit = await cache.get(key)
+      if (hit) {
+        try {
+          node = JSON.parse(hit) as AncestorNode
+        } catch {
+          node = null
+        }
+      }
+      if (!node) {
+        node = await resolveAncestorNode(client, ref, id)
+        if (!node.unreachable) {
+          const write = cache.set(key, JSON.stringify(node), ANCESTOR_TTL_SECONDS)
+          if (ctx.waitUntil) ctx.waitUntil(write)
+          else await write
+        }
+      }
+      nodes.push(node)
+      if (node.unreachable) {
+        truncated = true
+        break
+      }
+      ref = node.parent
+    }
+    const payload: AncestorsResponse = { nodes, reachedId, truncated }
+    return json(payload)
+  }, 'breadcrumb')
 }

@@ -1,3 +1,4 @@
+import type { AncestorRef, AncestorsRequest, AncestorsResponse } from '@shared/ancestors'
 import type { DatabaseView, OfficialRichText, SearchPage } from '@shared/types'
 import type { ExtendedRecordMap } from 'notion-types'
 import { ingestResponseMeta, type ResponseMeta } from './metrics'
@@ -8,6 +9,7 @@ export interface PagePayload {
   lastEditedTime: string | null
   lazyBlockIds?: string[]
   databases?: Record<string, DatabaseView>
+  parentRef?: AncestorRef | null
 }
 
 export interface BlockChildrenPayload {
@@ -114,6 +116,13 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body)
     }).then((r) => parseJson<{ results: Array<{ id: string }>; parentId: string }>(r)),
+
+  ancestors: (req: AncestorsRequest) =>
+    fetch('/api/ancestors', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(req)
+    }).then((r) => parseJson<AncestorsResponse>(r)),
 
   blockChildren: (id: string, pageId?: string) =>
     fetch(

@@ -41,6 +41,8 @@
 - 侧边栏在 OAuth 模式下走 `POST /v1/search`（`filter.object = page`），`page_size` 为 100。授权页面在 100 个以内时，一次请求即可拿到完整嵌套目录树（含 `parent.page_id`），由前端拼成可折叠树，不必按层级逐层请求。
 - 侧边栏页面图标取自同一次搜索响应里已有的 `icon` 字段（emoji 直接当文字渲染；Notion 托管的文件图标与自定义 emoji 走 `/api/img`；外链图标和原生 `notion.so/icons` 图标由浏览器直接加载，一律 `loading="lazy"`，失败时退回文档图标）。它们**不会**增加 Notion API 请求，只会产生浏览器图片请求，且只加载视口附近的行。`Ctrl/Cmd+K` 聚焦侧边栏搜索（正在编辑某个块时仍然是插入链接）。侧栏底部有「使用说明」和「支持范围」入口。「使用说明」（`?view=guide`）是一篇很短的说明，「支持范围」可对照官方 Notion 查看已支持和未支持的能力；每种块按官方样式预览，分「支持 / 部分支持 / 不支持」三栏，打开时**不会**请求 Notion API。
 
+- **面包屑祖先链**：先用内存里的侧边栏页面列表立即画出路径。只有路径被截断时（祖先不在列表里，或父级是数据库 / 块：分栏、折叠块、同步块等），才调用 `POST /api/ancestors` 补缺失的层级：每层 1 次 Notion 请求（页面用 `pages.retrieve`，数据库用 `databases.retrieve`，块用 `blocks.retrieve` 继续往上爬；块这一层不显示为面包屑），走现有客户端，因此 429/529 重试照常生效。向上爬到工作区、侧边栏列表里已有的页面（之后沿其 `parentId` 在内存里继续）、读不到的祖先（404/403）、出现环或达到 8 层时停止。已解析的层级在服务端按租户缓存 120 秒，浏览器里整个会话内缓存（读不到或失败的层级几分钟内不重试），同级页面共用。请求数：整条链都在列表里是 **0** 次；数据库行或分栏里的页面且上一级在列表中是 **1** 次；之后每多一层祖先再 +1，最多 8。拉取在页面本体加载完成后才开始，并使用未过滤的侧栏列表（搜索时路径不变）；出错时保留较短的内存路径。数据库段显示名称和图标，但不可点击，因为本应用只渲染页面。固定的 Notion API 版本是 `2022-06-28`，父级是数据库而不是数据源；如果出现数据源父级会停止向上爬。
+
 ## 近期核心优化记录（Recent optimizations）
 
 - [`f6c9b78`](https://github.com/DYD-Tech/superlight-notion/commit/f6c9b78)：用 429-only 退避重试取代硬编码 333ms 预限流。请求默认全速发出，只有 Notion 真正返回 HTTP 429 时才解析 `Retry-After`（或按 500ms / 1000ms / 2000ms 退避）并最多重试 3 次。
@@ -229,6 +231,7 @@ API 路由：
 - `GET /api/search?q=`（OAuth 模式下列出令牌能看到的页面）
 - `PATCH /api/block/:id`
 - `GET /api/block/:id/children`（懒加载折叠块子树）
+- `POST /api/ancestors`（面包屑：补全侧边栏列表里缺失的祖先；请求体 `{ start: {type, id}, known: [页面 ID], max }`）
 - `POST /api/block/:id/children`（默认在该块后面插入段落）
 - `DELETE /api/block/:id`
 - `GET /api/img?u=`（图片代理）

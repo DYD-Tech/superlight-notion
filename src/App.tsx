@@ -11,7 +11,7 @@ import { SaveStatus } from './components/SaveStatus'
 import { RequestMeter } from './components/RequestMeter'
 import { Breadcrumb } from './components/Breadcrumb'
 import { Sidebar } from './components/Sidebar'
-import { pathTo } from './pageTree'
+import { useBreadcrumbTrail } from './useBreadcrumbTrail'
 import type { SaveStatus as Status } from './editor/saveQueue'
 import { pushAppView, viewFromUrl, type AppView } from './supportNav'
 
@@ -48,6 +48,8 @@ export default function App() {
   const [passwordEnabled, setPasswordEnabled] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(() => oauthErrorFromUrl())
   const [pages, setPages] = useState<SearchPage[]>([])
+  /** Unfiltered sidebar list; the breadcrumb must not change while the user types a search. */
+  const [allPages, setAllPages] = useState<SearchPage[]>([])
   const [query, setQuery] = useState('')
   const [pageId, setPageId] = useState<string | null>(pageIdFromUrl)
   const [payload, setPayload] = useState<PagePayload | null>(null)
@@ -110,6 +112,7 @@ export default function App() {
       .then((res) => {
         if (cancelled) return
         setPages(res.pages)
+        if (!query) setAllPages(res.pages)
         setRootPageId(res.rootPageId)
         setPageId((cur) => cur || res.rootPageId)
       })
@@ -198,7 +201,13 @@ export default function App() {
     document.title = panel === 'support' ? '支持范围' : panel === 'guide' ? '使用说明' : title
   }, [title, panel])
 
-  const trail = useMemo(() => pathTo(pages, pageId), [pages, pageId])
+  const trail = useBreadcrumbTrail({
+    pages: allPages,
+    pageId,
+    title,
+    pageParent: payload && payload.pageId === pageId ? (payload.parentRef ?? null) : undefined,
+    ready: Boolean(payload && payload.pageId === pageId) && !loadingPage
+  })
 
   const logout = useCallback(() => {
     void api.logout().then(() => {

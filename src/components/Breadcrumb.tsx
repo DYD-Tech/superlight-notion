@@ -1,4 +1,5 @@
 import type { SearchPage } from '@shared/types'
+import type { Crumb } from '../ancestors'
 import { PageIconView } from './PageIconView'
 
 /**
@@ -11,7 +12,7 @@ export function Breadcrumb({
   title,
   onSelect
 }: {
-  trail: SearchPage[]
+  trail: Array<SearchPage | Crumb>
   title: string
   onSelect: (id: string) => void
 }) {
@@ -21,10 +22,18 @@ export function Breadcrumb({
     <nav className="breadcrumb" aria-label="页面路径">
       {ancestors.map((page) => (
         <span className="crumb-wrap" key={page.id}>
-          <button type="button" className="crumb" onClick={() => onSelect(page.id)} title={page.title}>
-            <PageIconView icon={page.icon} size={16} />
-            <span className="crumb-text">{page.title || '无标题'}</span>
-          </button>
+          {'kind' in page && page.kind === 'database' ? (
+            // The app renders pages, not database pages, so a database crumb is a label only.
+            <span className="crumb static" title={`${page.title}（数据库）`}>
+              <PageIconView icon={page.icon} size={16} />
+              <span className="crumb-text">{page.title || '无标题'}</span>
+            </span>
+          ) : (
+            <button type="button" className="crumb" onClick={() => onSelect(page.id)} title={page.title}>
+              <PageIconView icon={page.icon} size={16} />
+              <span className="crumb-text">{page.title || '无标题'}</span>
+            </button>
+          )}
           <span className="crumb-sep" aria-hidden="true">
             /
           </span>

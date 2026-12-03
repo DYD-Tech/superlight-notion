@@ -12,6 +12,7 @@ export type NotionAction =
   | 'sidebar_load'
   | 'database_query'
   | 'toggle_expand'
+  | 'breadcrumb'
   | 'block_edit'
   | 'block_append'
   | 'block_delete'
