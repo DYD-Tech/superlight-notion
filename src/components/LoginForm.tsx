@@ -34,7 +34,7 @@ export function LoginForm({
     <div className="login-shell">
       <div className="login-card">
         <h1>superlight-notion</h1>
-        <p>笔记仍在 Notion 里，这里只做轻量阅读和编辑。</p>
+        <p>不是另一个笔记应用。数据仍在你的 Notion 里，这里只是更省内存的打开方式。</p>
         {error ? <div className="form-error">{error}</div> : null}
         {oauthEnabled ? (
           <a className="oauth-button" href="/api/oauth/start">

@@ -4,7 +4,7 @@ import { pushAppView } from '../supportNav'
 const POINTS = [
   ['🔗', '连接你的 Notion 工作区'],
   ['🗂', '在侧栏浏览页面和数据库'],
-  ['✏️', '日常查看和简单编辑在这里做'],
+  ['✏️', '日常查看和简单编辑 Notion 内容'],
   ['🤖', '复杂编辑交给 AI']
 ] as const
 
@@ -68,8 +68,14 @@ export function GuidePanel({
         使用说明
       </h1>
       <p className="support-scope-lead guide-intro">
-        Notion 官网加上插件会占很多内存。Superlight Notion 是轻量的替代，用来记简单笔记、查看内容。日常查看和简单编辑用这里就行，更复杂的编辑可以交给 AI。
+        Notion 官网加上插件会占很多内存。Superlight Notion 不是另一个笔记应用，而是用更省内存的方式打开你原本的 Notion——数据、内容和编辑都还在 Notion 里，只是渲染层更轻。用它查看和简单编辑 Notion 内容，复杂编辑交给 AI。
       </p>
+      <aside className="guide-callout">
+        <p className="guide-callout-title">更推荐的方式：结合外部 AI 使用</p>
+        <p>
+          很多 AI 工具都可以连接 Notion，较复杂的内容修改或页面设计可以直接让 AI 来完成。
+        </p>
+      </aside>
       <ul className="guide-card">
         {POINTS.map(([icon, text]) => (
           <li key={text}>
