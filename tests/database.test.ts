@@ -337,3 +337,62 @@ describe('block-children cache invalidation', () => {
     expect(await store.get(key)).toBeNull()
   })
 })
+
+const PDF = 'ddddddd1-dddd-dddd-dddd-ddddddddddd1'
+const PDF_URL =
+  'https://prod-files-secure.s3.us-west-2.amazonaws.com/space/file/Report.pdf?X-Amz-Expires=3600'
+
+function pdfBlock(id: string, parent: string) {
+  return {
+    object: 'block',
+    id,
+    type: 'pdf',
+    has_children: false,
+    archived: false,
+    last_edited_time: LAST,
+    created_time: '2026-01-01T00:00:00.000Z',
+    parent: { type: 'page_id', page_id: parent },
+    pdf: {
+      type: 'file',
+      file: { url: PDF_URL, expiry_time: '2026-01-02T01:00:00.000Z' },
+      caption: [
+        {
+          type: 'text',
+          text: { content: 'Q1 report', link: null },
+          annotations: {
+            bold: false,
+            italic: false,
+            strikethrough: false,
+            underline: false,
+            code: false,
+            color: 'default'
+          },
+          plain_text: 'Q1 report',
+          href: null
+        }
+      ]
+    }
+  }
+}
+
+describe('pdf block conversion', () => {
+  it('copies the caption and drops the 80vh embedded-viewer height', async () => {
+    const { client } = mockClient((url, method) => {
+      if (method === 'GET' && url.pathname === `/v1/pages/${ROOT}`) return pageObject(ROOT, 'Page')
+      if (method === 'GET' && url.pathname === `/v1/blocks/${ROOT}/children`) {
+        return childList([pdfBlock(PDF, ROOT)])
+      }
+      return undefined
+    })
+    const result = await getRecordMap(client, ROOT)
+    const value = result.recordMap.block[PDF]?.value as {
+      type?: string
+      format?: { block_height?: unknown }
+      properties?: { source?: unknown; caption?: unknown }
+    }
+    expect(value.type).toBe('pdf')
+    expect(value.properties?.source).toEqual([[PDF_URL]])
+    expect(value.properties?.caption).toEqual([['Q1 report']])
+    expect(value.format?.block_height).toBeUndefined()
+  })
+})

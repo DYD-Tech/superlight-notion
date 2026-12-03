@@ -18,7 +18,7 @@
 
 **不做：** 拖动排序、数据库单元格编辑、表格编辑、分栏编辑、同步块编辑、评论、多人实时协作、上传图片或文件。完整块编辑器库（BlockNote、TipTap、Lexical 等）也不会引入，以免把页面变重。
 
-不支持的块会显示占位说明，并提供「在 Notion 中打开」的链接。`PageView` 目前把 `Collection`、`Equation`、`Modal`、`Pdf` 映射为 `UnsupportedBlock`。
+不支持的块会显示占位说明，并提供「在 Notion 中打开」的链接。`PageView` 把 `Collection` 映射为只读的 `DatabaseTable`，把 `Equation` 映射为按需懒加载的 KaTeX 渲染（块级和行内），把 `Pdf` 映射为轻量文件链接卡片。`Modal` 仍映射为 `UnsupportedBlock`。
 
 ## 硬性限制（Hard limitations）
 
@@ -27,7 +27,7 @@
 - **速率限制（Rate limits）**：Notion 官方按 60 秒时间窗口给每个连接分配预算。普通套餐（Free / Plus）每个连接每 60 秒 180 次请求（平均 3 req/s）；Business / Enterprise 每 60 秒 600 次（平均 10 req/s）。这 60 秒预算允许突发使用，不必均匀发送。超限时返回 HTTP 429 和 `rate_limited`，并在 `Retry-After` 响应头里给出等待秒数。数据源查询（data source query）另有约 3 req/s 的单独限流，并且整个工作区的所有连接还共用工作区级限额。本项目在收到真实 429 时才会按 `Retry-After` 退避重试，不再人为预限流。
 - **服务端缓存 TTL 为 120 秒**：采用 Worker 内存 Map + 可选 KV（`PAGE_CACHE`）+ Cloudflare Edge Cache API。缓存未命中或过期后会全量重新拉取，没有局部增量刷新。编辑、新增或删除成功后会显式清除对应缓存。浏览器响应头带 `cache-control: no-store`，前端本身不缓存页面正文。
 - **嵌套容器无法批量拉取**：官方 API 的 `blocks.children.list` 不会内嵌子孙块，也没有一次拉取多个父块子节点的批量接口。因此每一个带 `has_children: true` 的嵌套容器（如 `callout`、`toggle`、`column_list`、`column`、缩进列表等）都需要一次额外的 `blocks.children.list`。同级最多 100 个块，超过会翻页再多一次请求。
-- **数据库视图目前跳过渲染**：`notion-compat` 遇到 `child_database` 会直接跳过，`collection` 相关字段为空，前端 `Collection` 显示为不支持块。若后续按传统 `GET /v1/databases` + `POST /v1/databases/query`（或 `data_sources/query`）实现，每个视图至少需要 2 次请求；若改用 Views API，则为 2 + 可见行数，或再配合一次批量查询。
+- **数据库视图只读，且只显示前 50 行**：每个 `child_database` 走传统的 2 次请求（`GET /v1/databases` + `POST /v1/databases/query`），展示前 50 行。`notion-compat` 仍会跳过 `child_database` 并使 `collection` 为空；精简拉取器会补上 `collection_view`，`PageView` 把 `Collection` 映射为 `DatabaseTable`。目前还没有「加载更多」，单元格也不可编辑。
 - **页面引用（`link_to_page`）**：在默认 `notion-compat` 下，每条约增加 2 次浅元数据请求（`blocks.retrieve` + `pages.retrieve`），并可能继续爬祖先。当前精简拉取器已把它压到最多 1 次 `pages.retrieve`；段落里的 `@mention` 因 `rich_text.plain_text` 已带标题，已完全跳过抓取。
 
 ## 人类与 AI Agent 最佳实践（Best-practice usage guide）
@@ -76,9 +76,9 @@
 | `quote` | 无嵌套子块的引用 | 0 次额外请求 | 类型名保持 `quote`；可编辑 |
 | `code` | 代码块 | 0 次额外请求 | 按需懒加载 `react-notion-x` 的 `Code` 组件 |
 | `divider` | 分隔线 | 0 次额外请求 | 原样渲染 |
-| `equation` | 块级公式 | 0 次额外请求 | `convertBlock` 会转换表达式；但 `PageView` 把 `Equation` 映射为 `UnsupportedBlock` |
+| `equation` | 块级公式（KaTeX） | 0 次额外请求 | `convertBlock` 会保存表达式；`PageView` 仅在页面包含公式时按需懒加载 KaTeX 及其 CSS。行内公式共用同一组件。加载中或渲染失败时显示原始 TeX。 |
 | `file` | 文件附件 | 0 次额外请求 | `convertBlock` 有对应分支，渲染能力有限 |
-| `pdf` | PDF 预览 | 0 次额外请求 | `convertBlock` 会设置高度；但 `PageView` 把 `Pdf` 映射为 `UnsupportedBlock` |
+| `pdf` | PDF 链接卡片 | 0 次额外请求 | 渲染紧凑卡片（图标、文件名/说明、「打开」链接），直接打开源地址，不内嵌阅读器。Notion 托管的文件链接约 1 小时后失效。 |
 | `image` | 图片（经 `/api/img` 代理） | 0 次额外请求 | 支持外链或 Notion 文件 URL |
 | `video` | 视频 / Loom 等 | 0 次额外请求 | `convertBlock` 处理部分来源 |
 | `audio` | 音频 | 0 次额外请求 | **未在 `convertBlock` 中显式处理**，会保留官方类型名，渲染可能不完整 |
@@ -108,7 +108,7 @@
 | `table` | 简单表格 | +1 次以拉取 `table_row` 子块 | `convertBlock` 处理列数 / 表头格式 |
 | `table_row` | 表格行 | 由父级 `table` 的 children 列表返回 | 不应单独作为顶层块使用 |
 | `child_page` | 子页面链接 | 0 次额外请求（标题已在父级 children 中）；打开它是另一次页面加载 | 映射为 `page`；不再为它调用 `pages.retrieve` |
-| `child_database` | 子数据库 / 数据库视图 | 当前跳过，0 次请求；若日后用 query API 实现，每个视图至少 +2 次 | `notion-compat` 直接 `break` 且 `collection` 为空；`PageView` 的 `Collection` 映射为 `UnsupportedBlock` |
+| `child_database` | 子数据库 / 只读数据库视图 | 每个视图 +2 次请求（`GET /v1/databases` + `POST /v1/databases/query`）；显示前 50 行 | `notion-compat` 仍会 `break` 且 `collection` 为空；精简拉取器会加载视图，`PageView` 把 `Collection` 映射为 `DatabaseTable` |
 | `synced_block`（有子块） | 带内容的同步块容器 | 每个实例 +1 次 | 与叶子形态相对；无批量接口 |
 
 ### Agent 写作规则（Agent Writing Rules）

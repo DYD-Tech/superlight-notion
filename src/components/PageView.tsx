@@ -3,6 +3,8 @@ import { NotionRenderer } from 'react-notion-x'
 import type { ExtendedRecordMap } from 'notion-types'
 import type { DatabaseView } from '@shared/types'
 import { DatabaseTable } from './DatabaseTable'
+import { LazyEquation } from './LazyEquation'
+import { PdfCard } from './PdfCard'
 import { UnsupportedBlock } from './UnsupportedBlock'
 import { SaveQueue, type SaveStatus } from '../editor/saveQueue'
 import {
@@ -135,9 +137,9 @@ export function PageView({
           />
         )
       },
-      Equation: UnsupportedBlock,
+      Equation: LazyEquation,
       Modal: UnsupportedBlock,
-      Pdf: UnsupportedBlock
+      Pdf: PdfCard
     }),
     [databases, mapPageUrl]
   )

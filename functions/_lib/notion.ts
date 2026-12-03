@@ -547,10 +547,41 @@ function applyDatabaseViews(
   }
 }
 
+type CompatBlockWrap = {
+  value?: {
+    type?: string
+    format?: Record<string, unknown>
+    properties?: Record<string, unknown>
+  }
+}
+
+/** notion-compat sets PDF height to 80vh for an embedded viewer; we render a compact link card instead. */
+function applyPdfBlocks(recordMap: ExtendedRecordMap, blockMap: Record<string, OfficialBlock>) {
+  for (const block of Object.values(blockMap)) {
+    if (block.type !== 'pdf') continue
+    const wrap = recordMap.block[block.id] as CompatBlockWrap | undefined
+    if (!wrap?.value) continue
+    if (wrap.value.format && 'block_height' in wrap.value.format) {
+      const format = { ...wrap.value.format }
+      delete format.block_height
+      wrap.value.format = format
+    }
+    const details = block.pdf as { caption?: Array<{ plain_text?: string; text?: { content?: string } }> } | undefined
+    const caption = details?.caption
+    if (caption?.length) {
+      wrap.value.properties = {
+        ...(wrap.value.properties ?? {}),
+        caption: caption.map((item) => [item.plain_text || item.text?.content || ''])
+      }
+    }
+  }
+}
+
 function buildRecordMap(pageId: string, maps: LeanMaps, raw?: unknown): ExtendedRecordMap {
   const recordMap = convertPage({ pageId, ...toCompatMaps(maps) })
   applyToggleableFormat(recordMap, maps.blockMap)
   applyDatabaseViews(recordMap, maps.blockMap, maps.databases)
+  applyPdfBlocks(recordMap, maps.blockMap)
   if (raw !== undefined) {
     ;(recordMap as unknown as { raw?: unknown }).raw = raw
   }

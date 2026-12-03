@@ -18,7 +18,7 @@ Everyday use is different, too: people mainly read notes, and dictate or direct 
 
 **Cannot:** drag-and-drop reordering, database cell editing, table editing, column editing, synced-block editing, comments, multiplayer realtime collaboration, or uploading images or files. Full block-editor libraries (BlockNote, TipTap, Lexical, and the like) are also not included, so the page does not get heavy.
 
-Unsupported blocks show a placeholder and a “Open in Notion” link. `PageView` currently maps `Collection`, `Equation`, `Modal`, and `Pdf` to `UnsupportedBlock`.
+Unsupported blocks show a placeholder and a “Open in Notion” link. `PageView` maps `Collection` to a read-only `DatabaseTable`, `Equation` to a lazily loaded KaTeX renderer (block and inline), and `Pdf` to a lightweight file link card. `Modal` remains `UnsupportedBlock`.
 
 ## Hard limitations（硬性限制）
 
@@ -27,7 +27,7 @@ These limits come from the official Notion API and the current implementation. T
 - **Rate limits**: Notion assigns each connection a budget in a 60-second window. On standard plans (Free / Plus), each connection gets 180 requests per 60 seconds (average 3 req/s); Business / Enterprise gets 600 per 60 seconds (average 10 req/s). That 60-second budget may be used in bursts; requests do not have to be spaced evenly. When the limit is exceeded, Notion returns HTTP 429 and `rate_limited`, and the `Retry-After` response header gives the number of seconds to wait. Data source queries have a separate limit of about 3 req/s, and all connections in a workspace also share a workspace-level cap. This project backs off and retries only when it receives a real 429, honoring `Retry-After`; it no longer pre-emptively rate-limits.
 - **Server-side cache TTL is 120 seconds**: Worker in-memory Map + optional KV (`PAGE_CACHE`) + Cloudflare Edge Cache API. A cache miss or expiry triggers a full re-fetch; there is no partial incremental refresh. Successful edits, inserts, or deletes explicitly invalidate the corresponding cache. Browser responses carry `cache-control: no-store`; the frontend itself does not cache page bodies.
 - **Nested containers cannot be fetched in batch**: the official API’s `blocks.children.list` does not inline descendant blocks, and there is no batch endpoint to fetch children of multiple parents at once. So every nested container with `has_children: true` (such as `callout`, `toggle`, `column_list`, `column`, indented lists, and so on) needs an extra `blocks.children.list`. A single level returns at most 100 blocks; going over that paginates and costs another request.
-- **Database views are currently skipped**: `notion-compat` skips `child_database` entirely, the `collection` fields are empty, and the frontend `Collection` component renders as an unsupported block. If this is later implemented with the traditional `GET /v1/databases` + `POST /v1/databases/query` (or `data_sources/query`) path, each view needs at least 2 requests; with the Views API it would be 2 + the number of visible rows, or 2 plus one additional batch query.
+- **Database views are read-only and capped at 50 rows**: each `child_database` is loaded with the traditional two-request path (`GET /v1/databases` + `POST /v1/databases/query`) and shows the first 50 rows. `notion-compat` still skips `child_database` and leaves `collection` empty; the lean fetcher fills in a `collection_view`, and `PageView` maps `Collection` to `DatabaseTable`. There is no “load more” control yet, and cells cannot be edited.
 - **Page references (`link_to_page`)**: under default `notion-compat`, each reference adds about 2 shallow metadata requests (`blocks.retrieve` + `pages.retrieve`) and may also walk ancestors. The current lean fetcher has reduced this to at most 1 `pages.retrieve`. Inline `@mention` spans in a paragraph already include the title in `rich_text.plain_text`, so those fetches are skipped entirely.
 
 ## Best-practice usage guide（人类与 AI Agent 最佳实践）
@@ -76,9 +76,9 @@ These leaf blocks, or blocks without children, come straight from the parent `bl
 | `quote` | A quote with no nested children | 0 extra requests | Type name stays `quote`; editable |
 | `code` | A code block | 0 extra requests | Lazily loads the `react-notion-x` `Code` component |
 | `divider` | A divider | 0 extra requests | Rendered as-is |
-| `equation` | A block equation | 0 extra requests | `convertBlock` converts the expression, but `PageView` maps `Equation` to `UnsupportedBlock` |
+| `equation` | A block equation (KaTeX) | 0 extra requests | `convertBlock` stores the expression; `PageView` lazily loads KaTeX and its CSS only when a page contains an equation. The same component also renders inline equations in rich text. While KaTeX is loading, or if rendering fails, the raw TeX is shown. |
 | `file` | A file attachment | 0 extra requests | `convertBlock` has a matching branch; rendering is limited |
-| `pdf` | A PDF preview | 0 extra requests | `convertBlock` sets a height, but `PageView` maps `Pdf` to `UnsupportedBlock` |
+| `pdf` | A PDF link card | 0 extra requests | Renders a compact card (icon, file name/caption, “打开” link). Opens the source URL directly; there is no embedded viewer. Notion-hosted file URLs expire after about 1 hour. |
 | `image` | An image (proxied through `/api/img`) | 0 extra requests | Supports external URLs or Notion file URLs |
 | `video` | Video / Loom, etc. | 0 extra requests | `convertBlock` handles some sources |
 | `audio` | Audio | 0 extra requests | **Not handled explicitly in `convertBlock`**; the official type name is kept, and rendering may be incomplete |
@@ -108,7 +108,7 @@ These blocks each trigger extra requests per instance, or are skipped and not re
 | `table` | A simple table | +1 to fetch `table_row` children | `convertBlock` handles column count / header formatting |
 | `table_row` | A table row | Returned in the parent `table` children list | Should not be used as a top-level block on its own |
 | `child_page` | A child-page link | 0 extra requests (the title is already in the parent children list); opening it is a separate page load | Mapped to `page`; `pages.retrieve` is no longer called for it |
-| `child_database` | A child database / database view | Currently skipped, 0 requests; if later implemented with the query API, at least +2 per view | `notion-compat` simply `break`s and leaves `collection` empty; `PageView` maps `Collection` to `UnsupportedBlock` |
+| `child_database` | A child database / read-only database view | +2 requests per view (`GET /v1/databases` + `POST /v1/databases/query`); first 50 rows | `notion-compat` still `break`s and leaves `collection` empty; the lean fetcher loads the view and `PageView` maps `Collection` to `DatabaseTable` |
 | `synced_block` (with children) | A synced-block container that has content | +1 per instance | The counterpart of the leaf form; there is no batch API |
 
 ### Agent Writing Rules（Agent 写作规则）

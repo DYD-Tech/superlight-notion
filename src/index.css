@@ -608,3 +608,62 @@ html.dark .req-meter-plan button.on {
   color: #111;
   border-color: #eee;
 }
+
+.pdf-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-elev);
+  max-width: 100%;
+}
+.pdf-card-icon {
+  flex-shrink: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+.pdf-card-body {
+  flex: 1;
+  min-width: 0;
+}
+.pdf-card-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-card-note,
+.pdf-card-missing {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.pdf-card-open {
+  flex-shrink: 0;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.pdf-card-open:hover {
+  background: var(--hover);
+}
+.notion-asset-wrapper-pdf > div {
+  height: auto !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+.notion-equation[data-equation-loading],
+.notion-equation[data-katex-error] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95em;
+  white-space: pre-wrap;
+  overflow-x: auto;
+  max-width: 100%;
+}
