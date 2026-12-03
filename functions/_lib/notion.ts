@@ -1,6 +1,11 @@
 import { convertPage, NotionCompatAPI } from 'notion-compat'
 import type { ExtendedRecordMap } from 'notion-types'
-import { APPEND_CHILDREN_MAX, DATABASE_QUERY_PAGE_SIZE, type DatabaseView } from '../../shared/types'
+import {
+  APPEND_CHILDREN_MAX,
+  DATABASE_QUERY_PAGE_SIZE,
+  type DatabaseRowsPage,
+  type DatabaseView
+} from '../../shared/types'
 import { databaseTitleFromSchema, emptyDatabaseView, orderDatabaseProperties } from '../../shared/database'
 import { parentRefFromNotion, type AncestorRef } from '../../shared/ancestors'
 import { parsePageId, toUuid } from '../../shared/ids'
@@ -373,28 +378,60 @@ function databaseIcon(icon: unknown): string | null {
   return value.type === 'emoji' && typeof value.emoji === 'string' ? value.emoji : null
 }
 
-export async function retrieveDatabaseView(
-  client: NotionClient,
-  databaseId: string
-): Promise<DatabaseView> {
-  const schema = await client.databases.retrieve({ database_id: databaseId })
-  const query = await client.databases.query({
-    database_id: databaseId,
-    page_size: DATABASE_QUERY_PAGE_SIZE
-  })
+function rowsPageFromQuery(query: NotionList<OfficialPage>): DatabaseRowsPage {
+  const nextCursor = query.has_more && query.next_cursor ? query.next_cursor : null
   return {
-    id: schema.id || databaseId,
-    title: databaseTitleFromSchema(schema),
-    icon: databaseIcon(schema.icon),
-    properties: orderDatabaseProperties(schema.properties),
     rows: (query.results ?? []).map((page) => ({
       id: page.id,
       properties: (page.properties ?? {}) as Record<string, unknown>,
       url: page.url,
       lastEditedTime: page.last_edited_time ?? null
     })),
-    hasMore: Boolean(query.has_more)
+    hasMore: Boolean(query.has_more) && nextCursor !== null,
+    nextCursor
   }
+}
+
+/** One page of rows: exactly one `databases.query` request (no schema fetch). */
+export async function queryDatabaseRows(
+  client: NotionClient,
+  databaseId: string,
+  cursor?: string
+): Promise<DatabaseRowsPage> {
+  const query = await client.databases.query({
+    database_id: databaseId,
+    page_size: DATABASE_QUERY_PAGE_SIZE,
+    ...(cursor ? { start_cursor: cursor } : {})
+  })
+  return rowsPageFromQuery(query)
+}
+
+/** Schema + first page of rows (2 requests), plus where the database says its parent is. */
+export async function retrieveDatabaseWithParent(
+  client: NotionClient,
+  databaseId: string
+): Promise<{ view: DatabaseView; parentRef: AncestorRef | null }> {
+  const schema = await client.databases.retrieve({ database_id: databaseId })
+  const first = await queryDatabaseRows(client, databaseId)
+  return {
+    view: {
+      id: schema.id || databaseId,
+      title: databaseTitleFromSchema(schema),
+      icon: databaseIcon(schema.icon),
+      properties: orderDatabaseProperties(schema.properties),
+      rows: first.rows,
+      hasMore: first.hasMore,
+      nextCursor: first.nextCursor
+    },
+    parentRef: parentRefFromNotion(schema.parent as OfficialPage['parent'])
+  }
+}
+
+export async function retrieveDatabaseView(
+  client: NotionClient,
+  databaseId: string
+): Promise<DatabaseView> {
+  return (await retrieveDatabaseWithParent(client, databaseId)).view
 }
 
 export async function loadDatabaseViews(

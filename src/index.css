@@ -599,7 +599,7 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
 
 .db-table-wrap {
   margin: 8px 0 16px;
-  border: 1px solid var(--border, #e3e2e0);
+  border: 1px solid var(--line, #e3e2e0);
   border-radius: 8px;
   overflow: hidden;
   background: var(--bg, #fff);
@@ -608,7 +608,7 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
   font-weight: 600;
   font-size: 14px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border, #e3e2e0);
+  border-bottom: 1px solid var(--line, #e3e2e0);
   display: flex;
   gap: 6px;
   align-items: center;
@@ -622,7 +622,7 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
 }
 .db-table th,
 .db-table td {
-  border-bottom: 1px solid var(--border, #e3e2e0);
+  border-bottom: 1px solid var(--line, #e3e2e0);
   padding: 6px 10px;
   text-align: left;
   vertical-align: middle;
@@ -660,6 +660,44 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
   font-size: 13px;
 }
 .db-table-error { color: #c4554d; }
+.db-table-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  border-top: 1px solid var(--line, #e3e2e0);
+}
+.db-more-btn {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line, #e3e2e0);
+  border-radius: var(--radius, 4px);
+  padding: 3px 12px;
+  cursor: pointer;
+}
+.db-more-btn:hover:not(:disabled) { background: var(--hover); }
+.db-more-btn:disabled { cursor: progress; opacity: 0.6; }
+.db-more-error { color: #c4554d; }
+.db-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px 96px;
+}
+.db-page-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 4px;
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--ink);
+}
+.db-page-icon { font-size: 40px; line-height: 1; }
+.db-page-icon-glyph { color: var(--sb-icon); flex: none; }
+.db-page-note { margin: 0 0 16px; font-size: 13px; }
 .toggle-status { font-size: 13px; padding: 4px 8px; }
 .toggle-status.error { color: #c4554d; }
 .dark .db-table-wrap,

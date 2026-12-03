@@ -211,3 +211,38 @@ describe('buildTrail / ensureTrail', () => {
     expect(chain.calls.length).toBeLessThanOrEqual(3)
   })
 })
+
+describe('database pages in the trail', () => {
+  it('a listed database is a database crumb, and an open database page needs no request when its parent is listed', () => {
+    const pages = [
+      sp(HOME, 'Home', null),
+      sp(DB, 'Tasks', HOME, { kind: 'database', icon: { type: 'emoji', emoji: '🗂' } })
+    ]
+    const store = new AncestorStore()
+    const listed = buildTrail({ pages, pageId: DB, title: 'Tasks', pageParent: undefined, pageKind: 'database' }, store)
+    expect(listed.missing).toBeNull()
+    expect(listed.crumbs.map((c) => [c.title, c.kind])).toEqual([
+      ['Home', 'page'],
+      ['Tasks', 'database']
+    ])
+
+    // Not in the sidebar list: shown from the loaded database, climbing from its parent.
+    const unlisted = buildTrail(
+      {
+        pages: [sp(HOME, 'Home', null)],
+        pageId: DB,
+        title: 'Tasks',
+        pageParent: { type: 'page', id: HOME },
+        pageKind: 'database',
+        pageIcon: { type: 'emoji', emoji: '🗂' }
+      },
+      store
+    )
+    expect(unlisted.missing).toBeNull()
+    expect(unlisted.crumbs.map((c) => [c.title, c.kind])).toEqual([
+      ['Home', 'page'],
+      ['Tasks', 'database']
+    ])
+    expect(unlisted.crumbs[1]!.icon).toEqual({ type: 'emoji', emoji: '🗂' })
+  })
+})

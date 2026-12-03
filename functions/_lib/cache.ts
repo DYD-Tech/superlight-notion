@@ -17,6 +17,13 @@ export function pageCacheKey(pageId: string, tenant = 'internal'): string {
   return `page:v3:${tenant}:${pageId}`
 }
 
+/** Read-only database page: first page (schema + rows) or one cursor page of rows. */
+export function databaseCacheKey(databaseId: string, tenant = 'internal', cursor?: string): string {
+  return cursor
+    ? `database:v1:${tenant}:${databaseId}:rows:${cursor}`
+    : `database:v1:${tenant}:${databaseId}`
+}
+
 export function blockChildrenCacheKey(blockId: string, tenant = 'internal'): string {
   return `block-children:v1:${tenant}:${blockId}`
 }

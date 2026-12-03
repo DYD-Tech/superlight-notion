@@ -27,7 +27,8 @@
 - **速率限制（Rate limits）**：Notion 官方按 60 秒时间窗口给每个连接分配预算。普通套餐（Free / Plus）每个连接每 60 秒 180 次请求（平均 3 req/s）；Business / Enterprise 每 60 秒 600 次（平均 10 req/s）。这 60 秒预算允许突发使用，不必均匀发送。超限时返回 HTTP 429 和 `rate_limited`，并在 `Retry-After` 响应头里给出等待秒数。数据源查询（data source query）另有约 3 req/s 的单独限流，并且整个工作区的所有连接还共用工作区级限额。本项目在收到真实 429 时才会按 `Retry-After` 退避重试，不再人为预限流。
 - **服务端缓存 TTL 为 120 秒**：采用 Worker 内存 Map + 可选 KV（`PAGE_CACHE`）+ Cloudflare Edge Cache API。缓存未命中或过期后会全量重新拉取，没有局部增量刷新。编辑、新增或删除成功后会显式清除对应缓存。浏览器响应头带 `cache-control: no-store`，前端本身不缓存页面正文。
 - **嵌套容器无法批量拉取**：官方 API 的 `blocks.children.list` 不会内嵌子孙块，也没有一次拉取多个父块子节点的批量接口。因此每一个带 `has_children: true` 的嵌套容器（如 `callout`、`toggle`、`column_list`、`column`、缩进列表等）都需要一次额外的 `blocks.children.list`。同级最多 100 个块，超过会翻页再多一次请求。
-- **数据库视图只读，且只显示前 50 行**：每个 `child_database` 走传统的 2 次请求（`GET /v1/databases` + `POST /v1/databases/query`），展示前 50 行。`notion-compat` 仍会跳过 `child_database` 并使 `collection` 为空；精简拉取器会补上 `collection_view`，`PageView` 把 `Collection` 映射为 `DatabaseTable`。目前还没有「加载更多」，单元格也不可编辑。
+- **数据库视图只读，每次 50 行**：每个 `child_database` 走传统的 2 次请求（`GET /v1/databases` + `POST /v1/databases/query`），首屏展示前 50 行；Notion 报告还有更多时，出现「加载更多」按钮，用返回的 `next_cursor` 再取 50 行，每点一次正好 1 次 `POST /v1/databases/query`，不重复取结构。`notion-compat` 仍会跳过 `child_database` 并使 `collection` 为空；精简拉取器会补上 `collection_view`，`PageView` 把 `Collection` 映射为 `DatabaseTable`。单元格不可编辑。
+- **只读数据库页面**：数据库可以整页打开——标题、图标，然后是以可见属性为列的行表格。入口有侧栏、搜索结果、面包屑里的数据库段、`?p=<id>&k=db`，以及任何实际是数据库的 ID（页面打开失败时会再按数据库试一次）。`GET /api/database/:id` 返回结构和前 50 行（**2 次 Notion 请求**），并带上 `nextCursor` / `hasMore` 和面包屑用的父级；`GET /api/database/:id?cursor=…` 返回下一页（**1 次请求**）。两者都走同一个客户端，所以 429 重试退避、读取去重和 120 秒缓存照常生效（缓存期内重复打开或加载同一页不产生请求）。读不到的数据库（403/404）会在页面内给出明确提示，而不是错误横幅；「加载更多」失败时保留已有行并提供重试。该页面按需懒加载；侧栏列表多 1 次搜索请求（`filter: database`，最多前 100 个）。只显示表格样式（官方 API 不提供看板、日历、画廊布局），也不能编辑。
 - **页面引用（`link_to_page`）**：在默认 `notion-compat` 下，每条约增加 2 次浅元数据请求（`blocks.retrieve` + `pages.retrieve`），并可能继续爬祖先。当前精简拉取器已把它压到最多 1 次 `pages.retrieve`；段落里的 `@mention` 因 `rich_text.plain_text` 已带标题，已完全跳过抓取。
 
 ## 人类与 AI Agent 最佳实践（Best-practice usage guide）
@@ -41,7 +42,7 @@
 - 侧边栏在 OAuth 模式下走 `POST /v1/search`（`filter.object = page`），`page_size` 为 100。授权页面在 100 个以内时，一次请求即可拿到完整嵌套目录树（含 `parent.page_id`），由前端拼成可折叠树，不必按层级逐层请求。
 - 侧边栏页面图标取自同一次搜索响应里已有的 `icon` 字段（emoji 直接当文字渲染；Notion 托管的文件图标与自定义 emoji 走 `/api/img`；外链图标和原生 `notion.so/icons` 图标由浏览器直接加载，一律 `loading="lazy"`，失败时退回文档图标）。它们**不会**增加 Notion API 请求，只会产生浏览器图片请求，且只加载视口附近的行。`Ctrl/Cmd+K` 聚焦侧边栏搜索（正在编辑某个块时仍然是插入链接）。侧栏底部有「使用说明」和「支持范围」入口。「使用说明」（`?view=guide`）是一篇很短的说明，「支持范围」可对照官方 Notion 查看已支持和未支持的能力；每种块按官方样式预览，分「支持 / 部分支持 / 不支持」三栏，打开时**不会**请求 Notion API。
 
-- **面包屑祖先链**：先用内存里的侧边栏页面列表立即画出路径。只有路径被截断时（祖先不在列表里，或父级是数据库 / 块：分栏、折叠块、同步块等），才调用 `POST /api/ancestors` 补缺失的层级：每层 1 次 Notion 请求（页面用 `pages.retrieve`，数据库用 `databases.retrieve`，块用 `blocks.retrieve` 继续往上爬；块这一层不显示为面包屑），走现有客户端，因此 429/529 重试照常生效。向上爬到工作区、侧边栏列表里已有的页面（之后沿其 `parentId` 在内存里继续）、读不到的祖先（404/403）、出现环或达到 8 层时停止。已解析的层级在服务端按租户缓存 120 秒，浏览器里整个会话内缓存（读不到或失败的层级几分钟内不重试），同级页面共用。请求数：整条链都在列表里是 **0** 次；数据库行或分栏里的页面且上一级在列表中是 **1** 次；之后每多一层祖先再 +1，最多 8。拉取在页面本体加载完成后才开始，并使用未过滤的侧栏列表（搜索时路径不变）；出错时保留较短的内存路径。数据库段显示名称和图标，但不可点击，因为本应用只渲染页面。固定的 Notion API 版本是 `2022-06-28`，父级是数据库而不是数据源；如果出现数据源父级会停止向上爬。
+- **面包屑祖先链**：先用内存里的侧边栏页面列表立即画出路径。只有路径被截断时（祖先不在列表里，或父级是数据库 / 块：分栏、折叠块、同步块等），才调用 `POST /api/ancestors` 补缺失的层级：每层 1 次 Notion 请求（页面用 `pages.retrieve`，数据库用 `databases.retrieve`，块用 `blocks.retrieve` 继续往上爬；块这一层不显示为面包屑），走现有客户端，因此 429/529 重试照常生效。向上爬到工作区、侧边栏列表里已有的页面（之后沿其 `parentId` 在内存里继续）、读不到的祖先（404/403）、出现环或达到 8 层时停止。已解析的层级在服务端按租户缓存 120 秒，浏览器里整个会话内缓存（读不到或失败的层级几分钟内不重试），同级页面共用。请求数：整条链都在列表里是 **0** 次；数据库行或分栏里的页面且上一级在列表中是 **1** 次；之后每多一层祖先再 +1，最多 8。拉取在页面本体加载完成后才开始，并使用未过滤的侧栏列表（搜索时路径不变）；出错时保留较短的内存路径。数据库段显示名称和图标，点击会打开只读数据库页面。固定的 Notion API 版本是 `2022-06-28`，父级是数据库而不是数据源；如果出现数据源父级会停止向上爬。
 
 ## 近期核心优化记录（Recent optimizations）
 
@@ -111,7 +112,7 @@
 | `table` | 简单表格 | +1 次以拉取 `table_row` 子块 | `convertBlock` 处理列数 / 表头格式 |
 | `table_row` | 表格行 | 由父级 `table` 的 children 列表返回 | 不应单独作为顶层块使用 |
 | `child_page` | 子页面链接 | 0 次额外请求（标题已在父级 children 中）；打开它是另一次页面加载 | 映射为 `page`；不再为它调用 `pages.retrieve` |
-| `child_database` | 子数据库 / 只读数据库视图 | 每个视图 +2 次请求（`GET /v1/databases` + `POST /v1/databases/query`）；显示前 50 行 | `notion-compat` 仍会 `break` 且 `collection` 为空；精简拉取器会加载视图，`PageView` 把 `Collection` 映射为 `DatabaseTable` |
+| `child_database` | 子数据库 / 只读数据库视图 | 每个视图 +2 次请求（`GET /v1/databases` + `POST /v1/databases/query`）；首屏 50 行，每次「加载更多」再 +1 次请求（用 `next_cursor` 取下 50 行） | `notion-compat` 仍会 `break` 且 `collection` 为空；精简拉取器会加载视图，`PageView` 把 `Collection` 映射为 `DatabaseTable` |
 | `synced_block`（有子块） | 带内容的同步块容器 | 每个实例 +1 次 | 与叶子形态相对；无批量接口 |
 
 ### Agent 写作规则（Agent Writing Rules）
@@ -228,6 +229,7 @@ API 路由：
 - `POST /api/logout`、`GET /api/me`
 - `POST /api/login`（仅开发回退：密码登录）
 - `GET /api/page/:id`
+- `GET /api/database/:id`（只读数据库页面：结构 + 前 50 行）和 `GET /api/database/:id?cursor=…`（下一页 50 行）
 - `GET /api/search?q=`（OAuth 模式下列出令牌能看到的页面）
 - `PATCH /api/block/:id`
 - `GET /api/block/:id/children`（懒加载折叠块子树）

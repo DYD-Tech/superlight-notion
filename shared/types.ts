@@ -78,6 +78,8 @@ export interface SearchPage {
   parentRef?: AncestorRef | null
   /** Notion's own page icon, taken from data we already fetch. */
   icon?: PageIcon | null
+  /** `database` when this entry is a database (opens the read-only database page). */
+  kind?: 'page' | 'database'
 }
 
 export const RICH_TEXT_ITEM_MAX = 2000
@@ -116,5 +118,14 @@ export interface DatabaseView {
   properties: DatabasePropertySchema[]
   rows: DatabaseRow[]
   hasMore: boolean
+  /** Notion's `next_cursor` for the next page of rows; null/absent when there is none. */
+  nextCursor?: string | null
   error?: string | null
+}
+
+/** One further page of rows, fetched with exactly one `databases.query` request. */
+export interface DatabaseRowsPage {
+  rows: DatabaseRow[]
+  hasMore: boolean
+  nextCursor: string | null
 }

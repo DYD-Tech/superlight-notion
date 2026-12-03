@@ -35,16 +35,28 @@ export function DocIcon({ className = 'tree-doc-icon', size = 16 }: { className?
   )
 }
 
+export function TableIcon({ className = 'tree-doc-icon', size = 16 }: { className?: string; size?: number }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" width={size} height={size} aria-hidden="true">
+      <rect x="2.5" y="3" width="11" height="10" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M2.5 6.5h11M6.2 6.5V13" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  )
+}
+
 /**
  * A page's own icon: emoji as plain text (system font, no assets), images lazily,
  * and the document glyph when there is no icon or an image fails to load.
  */
 export function PageIconView({
   icon,
-  size = 16
+  size = 16,
+  kind = 'page'
 }: {
   icon?: PageIcon | null
   size?: number
+  /** `database` swaps the fallback document glyph for a table glyph. */
+  kind?: 'page' | 'database'
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
 
@@ -71,5 +83,5 @@ export function PageIconView({
       />
     )
   }
-  return <DocIcon size={size} />
+  return kind === 'database' ? <TableIcon size={size} /> : <DocIcon size={size} />
 }

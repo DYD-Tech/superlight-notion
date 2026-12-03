@@ -404,12 +404,12 @@ export const SUPPORT_GROUPS: SupportGroup[] = [
         id: 'child_database',
         label: '子数据库',
         status: 'partial',
-        note: '只读表格，显示前 50 行；有更多行时只提示，不能翻页。看板等视图见「数据库」。',
+        note: '只读表格，首屏 50 行；有更多行时点「加载更多」，每点一次再取 50 行。看板等视图见「数据库」。',
         render: 'partial',
         edit: 'no',
         api: 'yes',
-        requests: '每个库 +2（GET databases + POST databases/query）',
-        reason: 'not_built'
+        requests: '每个库 +2（GET databases + POST databases/query）；每次「加载更多」+1',
+        reason: 'api_limit'
       },
       {
         id: 'link_to_page',
@@ -600,12 +600,23 @@ export const SUPPORT_GROUPS: SupportGroup[] = [
         id: 'db_table_view',
         label: '表格视图（只读）',
         status: 'partial',
-        note: '每个子数据库固定 2 次请求，展示前 50 行和常见属性。有更多行时只提示，不能「加载更多」，单元格不可编辑。',
+        note: '每个子数据库 2 次请求，首屏 50 行和常见属性；有更多行时点「加载更多」，每次 1 次请求、再取 50 行。单元格不可编辑。',
         render: 'partial',
         edit: 'no',
         api: 'yes',
-        requests: '+2 / 库',
-        reason: 'not_built'
+        requests: '+2 / 库；每次「加载更多」+1',
+        reason: 'api_limit'
+      },
+      {
+        id: 'db_page',
+        label: '数据库页面（只读）',
+        status: 'partial',
+        note: '在侧栏、搜索结果、面包屑里点一个数据库，会用同样的只读表格整页打开它：标题、图标、可见属性列。只有表格样式；行可点开成页面，不能编辑，也不能改筛选、排序。',
+        render: 'partial',
+        edit: 'no',
+        api: 'yes',
+        requests: '打开 2 次（GET databases + POST databases/query）；每次「加载更多」1 次；侧栏多 1 次数据库搜索',
+        reason: 'api_limit'
       },
       {
         id: 'db_board_view',
@@ -969,6 +980,7 @@ export const ITEM_PREVIEW: Record<string, PreviewKind> = {
   mention_link_preview: 'mention_link',
   custom_emoji: 'custom_emoji',
   db_table_view: 'db_table',
+  db_page: 'db_table',
   db_board_view: 'db_board',
   db_calendar_view: 'db_calendar',
   db_gallery_view: 'db_gallery',

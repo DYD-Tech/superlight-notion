@@ -6,11 +6,11 @@ import {
   type AncestorRef,
   type AncestorsResponse
 } from '../../shared/ancestors'
-import { databaseTitleFromSchema } from '../../shared/database'
+import { databaseTitleFromSchema, emptyDatabaseView } from '../../shared/database'
 import { splitRichTextItems } from '../../shared/richText'
 import { toUuid, notionPageUrl } from '../../shared/ids'
 import { normalizePageIcon } from '../../shared/icons'
-import type { OfficialRichText, SearchPage } from '../../shared/types'
+import type { DatabaseRowsPage, DatabaseView, OfficialRichText, SearchPage } from '../../shared/types'
 import { isEditableOfficialType } from '../../shared/types'
 import {
   attachCookies,
@@ -23,6 +23,7 @@ import {
 import {
   blockChildrenCacheKey,
   createCache,
+  databaseCacheKey,
   invalidateBlockChildren,
   invalidatePage,
   openCacheApi,
@@ -36,8 +37,11 @@ import {
   getRecordMap,
   pageTitle,
   parentIdOf,
+  queryDatabaseRows,
+  retrieveDatabaseWithParent,
   type NotionClient,
   type OfficialBlock,
+  type OfficialDatabase,
   type OfficialPage
 } from './notion'
 import { refreshIfNeeded, resolveAccessToken, type AccessResolution } from './auth'
@@ -112,6 +116,72 @@ export async function handleGetPage(ctx: PagesContext): Promise<Response> {
       }
     })
   }, 'page_open')
+}
+
+export interface DatabasePayload {
+  databaseId: string
+  view: DatabaseView
+  /** Where the database says its parent is; lets the breadcrumb climb without another lookup. */
+  parentRef: AncestorRef | null
+}
+
+/** Notion cursors are opaque but short and URL-safe-ish; reject anything else before it reaches Notion. */
+const DATABASE_CURSOR_RE = /^[A-Za-z0-9_\-:=.+/]{1,256}$/
+
+function cachedJson(body: string, cache: 'HIT' | 'MISS'): Response {
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'x-cache': cache,
+      'cache-control': 'no-store'
+    }
+  })
+}
+
+/**
+ * GET /api/database/:id            — schema + first page of rows (2 Notion requests).
+ * GET /api/database/:id?cursor=…   — the next page of rows only (1 Notion request).
+ * Read-only. A database the connection cannot read (403/404) answers 200 with `view.error`,
+ * so the page can show a clear message instead of a generic failure.
+ */
+export async function handleGetDatabase(ctx: PagesContext): Promise<Response> {
+  const databaseId = toUuid(decodeURIComponent(ctx.params.id || ''))
+  if (!databaseId) return json({ error: '无效的数据库 ID' }, 400)
+  const cursor = new URL(ctx.request.url).searchParams.get('cursor') || undefined
+  if (cursor !== undefined && !DATABASE_CURSOR_RE.test(cursor)) return json({ error: '无效的翻页游标' }, 400)
+  return withNotion(
+    ctx,
+    async (client, access) => {
+      const cache = createCache(ctx.env, await openCacheApi())
+      const key = databaseCacheKey(databaseId, access.tenant, cursor)
+      const hit = await cache.get(key)
+      if (hit) return cachedJson(hit, 'HIT')
+      let body: string
+      if (cursor) {
+        const page: DatabaseRowsPage = await queryDatabaseRows(client, databaseId, cursor)
+        body = JSON.stringify(page)
+      } else {
+        let payload: DatabasePayload
+        try {
+          const { view, parentRef } = await retrieveDatabaseWithParent(client, databaseId)
+          payload = { databaseId, view, parentRef }
+        } catch (err) {
+          if (!(err instanceof HttpError) || (err.status !== 403 && err.status !== 404)) throw err
+          // Not shared with the integration (or deleted): a clear in-page message, not an error banner.
+          return json(
+            { databaseId, view: emptyDatabaseView(databaseId, 'unreadable'), parentRef: null } satisfies DatabasePayload
+          )
+        }
+        body = JSON.stringify(payload)
+      }
+      const write = cache.set(key, body, PAGE_CACHE_TTL_SECONDS)
+      if (ctx.waitUntil) ctx.waitUntil(write)
+      else await write
+      return cachedJson(body, 'MISS')
+    },
+    cursor ? 'database_more' : 'database_open'
+  )
 }
 
 export async function handleGetBlockChildren(ctx: PagesContext): Promise<Response> {
@@ -212,7 +282,40 @@ async function listPagesBySearch(client: NotionClient, query: string): Promise<S
     cursor = res.next_cursor ?? undefined
     guard += 1
   } while (cursor && pages.length < 200 && guard < 8)
+  const databases = await listDatabasesBySearch(client, query)
+  for (const db of databases) {
+    if (!seen.has(db.id)) {
+      seen.add(db.id)
+      pages.push(db)
+    }
+  }
   return pages
+}
+
+/**
+ * Databases the connection can see: one extra `search` request (first 100 only).
+ * Best effort — if it fails, the page list is still returned.
+ */
+async function listDatabasesBySearch(client: NotionClient, query: string): Promise<SearchPage[]> {
+  try {
+    const res = await client.search({
+      query: query || undefined,
+      filter: { property: 'object', value: 'database' },
+      page_size: 100
+    })
+    return (res.results as unknown as OfficialDatabase[])
+      .filter((db) => db.object === 'database' && !!db.id)
+      .map((db) => ({
+        id: db.id,
+        kind: 'database' as const,
+        title: databaseTitleFromSchema(db),
+        parentId: searchPageParentId(db.parent as OfficialPage['parent']),
+        ...searchPageParentRef(db.parent as OfficialPage['parent']),
+        icon: normalizePageIcon(db.icon)
+      }))
+  } catch {
+    return []
+  }
 }
 
 const WALK_MAX = 200

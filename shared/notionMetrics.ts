@@ -11,6 +11,8 @@ export type NotionAction =
   | 'page_open'
   | 'sidebar_load'
   | 'database_query'
+  | 'database_open'
+  | 'database_more'
   | 'toggle_expand'
   | 'breadcrumb'
   | 'block_edit'

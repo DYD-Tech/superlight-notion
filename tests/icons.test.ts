@@ -45,7 +45,7 @@ describe('normalizePageIcon', () => {
 })
 
 describe('search returns icons without extra Notion calls', () => {
-  it('maps page.icon from the single search request', async () => {
+  it('maps page.icon from the page search; the database list is one extra search', async () => {
     const calls: string[] = []
     const withIcon = { ...pageObject(ROOT, 'Home'), icon: { type: 'emoji', emoji: '🏠' } }
     const native = {
@@ -63,7 +63,9 @@ describe('search returns icons without extra Notion calls', () => {
       ctx(new Request('https://example.com/api/search'), {}, testEnv({ NOTION_ROOT_PAGE_ID: '' }))
     )
     const data = (await res.json()) as { pages: Array<{ title: string; icon: unknown }> }
-    expect(calls).toEqual(['POST /v1/search'])
+    // One search for pages, one best-effort search for databases; no per-page lookups.
+    expect(calls).toEqual(['POST /v1/search', 'POST /v1/search'])
+    expect(data.pages).toHaveLength(3)
     expect(data.pages.find((p) => p.title === 'Home')?.icon).toEqual({ type: 'emoji', emoji: '🏠' })
     expect(data.pages.find((p) => p.title === 'Native')?.icon).toEqual({ type: 'native', name: 'pizza', color: 'blue' })
     expect(data.pages.find((p) => p.title === 'Plain')?.icon).toBeNull()

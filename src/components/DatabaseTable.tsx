@@ -1,4 +1,6 @@
-import type { DatabasePropertySchema, DatabaseView } from '@shared/types'
+import { useEffect, useRef, useState } from 'react'
+import type { DatabasePropertySchema, DatabaseRow, DatabaseRowsPage, DatabaseView } from '@shared/types'
+import { api } from '../api'
 import {
   checkboxChecked,
   formatPropertyValue,
@@ -6,36 +8,89 @@ import {
   rowTitle
 } from '@shared/database'
 
+type FetchMoreRows = (databaseId: string, cursor: string) => Promise<DatabaseRowsPage>
+
 export function DatabaseTable({
   view,
   mapPageUrl,
-  onOpenPage
+  onOpenPage,
+  fetchMore = api.databaseRows,
+  showTitle = true
 }: {
   view?: DatabaseView
   mapPageUrl: (id: string) => string
   onOpenPage?: (id: string) => void
+  /** One Notion request per call; defaults to the app's `/api/database/:id?cursor=` endpoint. */
+  fetchMore?: FetchMoreRows
+  /** The database page draws its own large title. */
+  showTitle?: boolean
 }) {
+  const [extraRows, setExtraRows] = useState<DatabaseRow[]>([])
+  const [cursor, setCursor] = useState<string | null>(view?.nextCursor ?? null)
+  const [hasMore, setHasMore] = useState(Boolean(view?.hasMore && view?.nextCursor))
+  const [loading, setLoading] = useState(false)
+  const [moreError, setMoreError] = useState<string | null>(null)
+  const busy = useRef(false)
+
+  // A different (or reloaded) database starts from its own first page again.
+  useEffect(() => {
+    setExtraRows([])
+    setCursor(view?.nextCursor ?? null)
+    setHasMore(Boolean(view?.hasMore && view?.nextCursor))
+    setMoreError(null)
+    busy.current = false
+    setLoading(false)
+  }, [view])
+
   if (!view) {
     return <div className="db-table-empty muted">正在加载数据库…</div>
   }
   if (view.error) {
     return (
       <div className="db-table-wrap">
-        {view.title ? <div className="db-table-title">{view.icon ? `${view.icon} ` : ''}{view.title}</div> : null}
-        <div className="db-table-error">无法加载此数据库（无权限或已删除）</div>
+        {showTitle && view.title ? (
+          <div className="db-table-title">{view.icon ? `${view.icon} ` : ''}{view.title}</div>
+        ) : null}
+        <div className="db-table-error" role="alert">
+          {view.error === 'unreadable'
+            ? '无法读取此数据库：它可能没有分享给当前连接，或已被删除。请在 Notion 中把它分享给集成后重试。'
+            : '无法加载此数据库（无权限或已删除）'}
+        </div>
       </div>
     )
   }
 
   const columns = view.properties
   const titleProp = columns.find((col) => col.type === 'title')
+  const rows = extraRows.length ? [...view.rows, ...extraRows] : view.rows
+
+  const loadMore = async () => {
+    if (busy.current || !cursor) return
+    busy.current = true
+    setLoading(true)
+    setMoreError(null)
+    try {
+      const page = await fetchMore(view.id, cursor)
+      const seen = new Set(rows.map((row) => row.id))
+      setExtraRows((prev) => [...prev, ...page.rows.filter((row) => !seen.has(row.id))])
+      setCursor(page.nextCursor)
+      setHasMore(Boolean(page.hasMore && page.nextCursor))
+    } catch (err) {
+      setMoreError(err instanceof Error ? err.message : '加载失败')
+    } finally {
+      busy.current = false
+      setLoading(false)
+    }
+  }
 
   return (
     <div className="db-table-wrap">
-      <div className="db-table-title">
-        {view.icon ? <span className="db-table-icon">{view.icon}</span> : null}
-        <span>{view.title || '无标题'}</span>
-      </div>
+      {showTitle ? (
+        <div className="db-table-title">
+          {view.icon ? <span className="db-table-icon">{view.icon}</span> : null}
+          <span>{view.title || '无标题'}</span>
+        </div>
+      ) : null}
       <div className="db-table-scroll">
         <table className="db-table">
           <thead>
@@ -46,14 +101,14 @@ export function DatabaseTable({
             </tr>
           </thead>
           <tbody>
-            {view.rows.length === 0 ? (
+            {rows.length === 0 ? (
               <tr>
                 <td className="db-table-empty" colSpan={Math.max(columns.length, 1)}>
                   没有条目
                 </td>
               </tr>
             ) : (
-              view.rows.map((row) => (
+              rows.map((row) => (
                 <tr key={row.id}>
                   {columns.map((col) => (
                     <td key={col.id || col.name} className={cellClass(col, row.properties[col.name])}>
@@ -66,8 +121,20 @@ export function DatabaseTable({
           </tbody>
         </table>
       </div>
-      {view.hasMore ? (
-        <div className="db-table-more muted">仅显示前 {view.rows.length} 行</div>
+      {rows.length > 0 || hasMore ? (
+        <div className="db-table-more muted">
+          <span className="db-table-count">已显示 {rows.length} 行{hasMore ? '' : '（已到末尾）'}</span>
+          {hasMore ? (
+            <button type="button" className="db-more-btn" onClick={loadMore} disabled={loading}>
+              {loading ? '加载中…' : moreError ? '重试加载更多' : '加载更多'}
+            </button>
+          ) : null}
+          {moreError ? (
+            <span className="db-more-error" role="alert">
+              加载失败：{moreError}
+            </span>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )

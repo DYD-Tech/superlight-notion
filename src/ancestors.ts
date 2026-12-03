@@ -9,7 +9,7 @@ import type { PageIcon } from '@shared/icons'
 import type { SearchPage } from '@shared/types'
 import { compactId } from './pageTree'
 
-/** One breadcrumb segment. Databases are shown but cannot be opened (the app renders pages only). */
+/** One breadcrumb segment. Pages and databases are both clickable (databases open the read-only database page). */
 export interface Crumb {
   id: string
   title: string
@@ -89,6 +89,10 @@ export interface TrailInput {
    * workspace, undefined while the page itself is still loading.
    */
   pageParent: AncestorRef | null | undefined
+  /** `database` when the open item is a database page (default `page`). */
+  pageKind?: 'page' | 'database'
+  /** Icon of the open item when it is not in the list (e.g. a database's emoji). */
+  pageIcon?: PageIcon | null
 }
 
 export interface TrailResult {
@@ -99,7 +103,7 @@ export interface TrailResult {
 }
 
 function pageCrumb(page: SearchPage): Crumb {
-  return { id: page.id, title: page.title, icon: page.icon, kind: 'page' }
+  return { id: page.id, title: page.title, icon: page.icon, kind: page.kind === 'database' ? 'database' : 'page' }
 }
 
 /**
@@ -107,7 +111,7 @@ function pageCrumb(page: SearchPage): Crumb {
  * session store. No I/O. `missing` names the next hop that would need a request.
  */
 export function buildTrail(input: TrailInput, store: AncestorStore, now = Date.now()): TrailResult {
-  const { pages, pageId, title, pageParent } = input
+  const { pages, pageId, title, pageParent, pageKind = 'page', pageIcon } = input
   if (!pageId) return { crumbs: [], missing: null }
   const byId = new Map(pages.map((page) => [compactId(page.id), page]))
   const seen = new Set<string>()
@@ -121,7 +125,8 @@ export function buildTrail(input: TrailInput, store: AncestorStore, now = Date.n
     if (seen.has(key)) break
     seen.add(key)
 
-    const listed: SearchPage | undefined = ref.type === 'page' ? byId.get(key) : undefined
+    const listed: SearchPage | undefined =
+      ref.type === 'page' || ref.type === 'database' ? byId.get(key) : undefined
     if (listed) {
       climbed.push(pageCrumb(listed))
       ref = listed.parentId ? { type: 'page', id: listed.parentId } : (listed.parentRef ?? null)
@@ -130,7 +135,7 @@ export function buildTrail(input: TrailInput, store: AncestorStore, now = Date.n
 
     if (key === compactId(pageId)) {
       // The open page is not in the list: show it from the loaded page, and climb from its parent.
-      climbed.push({ id: pageId, title, kind: 'page' })
+      climbed.push({ id: pageId, title, icon: pageIcon, kind: pageKind })
       if (pageParent === undefined) break
       ref = pageParent
       continue

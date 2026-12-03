@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AncestorRef } from '@shared/ancestors'
+import type { PageIcon } from '@shared/icons'
 import type { SearchPage } from '@shared/types'
 import { api } from './api'
 import { buildTrail, ensureTrail, sessionAncestors, type AncestorFetcher, type Crumb } from './ancestors'
@@ -15,6 +16,8 @@ export function useBreadcrumbTrail({
   pageId,
   title,
   pageParent,
+  pageKind = 'page',
+  pageIcon,
   ready,
   fetcher = api.ancestors
 }: {
@@ -22,21 +25,23 @@ export function useBreadcrumbTrail({
   pageId: string | null
   title: string
   pageParent: AncestorRef | null | undefined
+  pageKind?: 'page' | 'database'
+  pageIcon?: PageIcon | null
   ready: boolean
   fetcher?: AncestorFetcher
 }): Crumb[] {
   const [version, setVersion] = useState(0)
   const crumbs = useMemo(
-    () => buildTrail({ pages, pageId, title, pageParent }, sessionAncestors).crumbs,
+    () => buildTrail({ pages, pageId, title, pageParent, pageKind, pageIcon }, sessionAncestors).crumbs,
     // `version` bumps when the session store gains ancestors.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pages, pageId, title, pageParent, version]
+    [pages, pageId, title, pageParent, pageKind, pageIcon, version]
   )
 
   useEffect(() => {
     if (!ready || !pageId) return
     let cancelled = false
-    void ensureTrail({ pages, pageId, title, pageParent }, sessionAncestors, fetcher)
+    void ensureTrail({ pages, pageId, title, pageParent, pageKind, pageIcon }, sessionAncestors, fetcher)
       .then(() => {
         if (!cancelled) setVersion((v) => v + 1)
       })
@@ -46,7 +51,7 @@ export function useBreadcrumbTrail({
     }
     // `title` only labels the open page; it must not trigger a re-fetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages, pageId, pageParent, ready, fetcher])
+  }, [pages, pageId, pageParent, pageKind, ready, fetcher])
 
   return crumbs
 }

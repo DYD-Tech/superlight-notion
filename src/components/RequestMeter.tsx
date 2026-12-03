@@ -12,6 +12,8 @@ const ACTION_LABEL: Record<string, string> = {
   page_open: '打开页面',
   sidebar_load: '侧边栏',
   database_query: '数据库查询',
+  database_open: '打开数据库',
+  database_more: '数据库加载更多',
   toggle_expand: '展开折叠',
   breadcrumb: '面包屑',
   block_edit: '编辑块',

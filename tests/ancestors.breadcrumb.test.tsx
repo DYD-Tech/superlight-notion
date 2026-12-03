@@ -15,7 +15,7 @@ afterEach(async () => {
 })
 
 describe('Breadcrumb with a database segment', () => {
-  it('shows the database name and icon but makes it non-clickable', async () => {
+  it('shows the database name and icon and opens it as a database page when clicked', async () => {
     const trail: Crumb[] = [
       { id: 'a', title: 'Work', kind: 'page' },
       { id: 'b', title: 'Tasks', kind: 'database', icon: { type: 'emoji', emoji: '🗃' } },
@@ -27,12 +27,14 @@ describe('Breadcrumb with a database segment', () => {
     root = createRoot(host)
     await act(async () => root!.render(<Breadcrumb trail={trail} title="Row" onSelect={onSelect} />))
     const buttons = Array.from(host.querySelectorAll('button.crumb')).map((b) => b.textContent)
-    expect(buttons).toEqual(['Work'])
-    const db = host.querySelector('.crumb.static')
-    expect(db?.textContent).toContain('Tasks')
-    expect(db?.querySelector('.page-icon-emoji')?.textContent).toBe('🗃')
-    await act(async () => (db as HTMLElement).click())
-    expect(onSelect).not.toHaveBeenCalled()
+    expect(buttons).toEqual(['Work', '🗃Tasks'])
+    const db = host.querySelectorAll('button.crumb')[1] as HTMLElement
+    expect(db.textContent).toContain('Tasks')
+    expect(db.querySelector('.page-icon-emoji')?.textContent).toBe('🗃')
+    await act(async () => db.click())
+    expect(onSelect).toHaveBeenCalledWith('b', 'database')
+    await act(async () => (host!.querySelectorAll('button.crumb')[0] as HTMLElement).click())
+    expect(onSelect).toHaveBeenLastCalledWith('a')
     expect(host.querySelector('.crumb.current .crumb-text')?.textContent).toBe('Row')
   })
 })

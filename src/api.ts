@@ -1,5 +1,5 @@
 import type { AncestorRef, AncestorsRequest, AncestorsResponse } from '@shared/ancestors'
-import type { DatabaseView, OfficialRichText, SearchPage } from '@shared/types'
+import type { DatabaseRowsPage, DatabaseView, OfficialRichText, SearchPage } from '@shared/types'
 import type { ExtendedRecordMap } from 'notion-types'
 import { ingestResponseMeta, type ResponseMeta } from './metrics'
 
@@ -9,6 +9,12 @@ export interface PagePayload {
   lastEditedTime: string | null
   lazyBlockIds?: string[]
   databases?: Record<string, DatabaseView>
+  parentRef?: AncestorRef | null
+}
+
+export interface DatabasePagePayload {
+  databaseId: string
+  view: DatabaseView
   parentRef?: AncestorRef | null
 }
 
@@ -88,6 +94,16 @@ export const api = {
 
   page: (id: string) =>
     fetch(`/api/page/${encodeURIComponent(id)}`).then((r) => parseJson<PagePayload>(r)),
+
+  /** Schema + first page of rows (2 Notion requests). */
+  database: (id: string) =>
+    fetch(`/api/database/${encodeURIComponent(id)}`).then((r) => parseJson<DatabasePagePayload>(r)),
+
+  /** The next page of rows for `cursor` (1 Notion request). */
+  databaseRows: (id: string, cursor: string) =>
+    fetch(`/api/database/${encodeURIComponent(id)}?cursor=${encodeURIComponent(cursor)}`).then((r) =>
+      parseJson<DatabaseRowsPage>(r)
+    ),
 
   patchBlock: (
     id: string,

@@ -31,7 +31,7 @@ export function Sidebar({
   currentId: string | null
   query: string
   onQuery: (q: string) => void
-  onSelect: (id: string) => void
+  onSelect: (id: string, kind?: 'page' | 'database') => void
   open: boolean
   onToggle: () => void
   showReauth?: boolean
@@ -186,7 +186,7 @@ function TreeBranch({
   currentId: string | null
   expanded: Set<string>
   onToggle: (id: string) => void
-  onSelect: (id: string) => void
+  onSelect: (id: string, kind?: 'page' | 'database') => void
 }) {
   const { page, children } = node
   const key = compactId(page.id)
@@ -214,8 +214,12 @@ function TreeBranch({
         ) : (
           <span className="tree-chevron spacer" aria-hidden="true" />
         )}
-        <button type="button" className="tree-page" onClick={() => onSelect(page.id)}>
-          <PageIconView icon={page.icon} />
+        <button
+          type="button"
+          className="tree-page"
+          onClick={() => (page.kind === 'database' ? onSelect(page.id, 'database') : onSelect(page.id))}
+        >
+          <PageIconView icon={page.icon} kind={page.kind} />
           <span className="tree-title">{page.title || '无标题'}</span>
         </button>
         <a
