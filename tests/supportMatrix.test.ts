@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  ITEM_PREVIEW,
   OFFICIAL_BLOCK_TYPES,
   PAGE_VIEW_COMPONENT_ENTRIES,
+  PREVIEW_KINDS,
   SUPPORT_GROUPS,
   SUPPORT_REASONS,
   SUPPORT_STATUSES,
   allSupportItems,
   officialBlockEntries,
+  previewKind,
   supportItemById,
   type SupportStatus
 } from '../shared/supportMatrix'
@@ -57,6 +60,19 @@ describe('supportMatrix', () => {
       if (id) {
         expect(supportItemById(id), `${name} -> ${id}`).toBeTruthy()
       }
+    }
+  })
+
+  it('gives every matrix row a native preview kind and keeps official blocks as their own entries', () => {
+    const items = allSupportItems()
+    expect(Object.keys(ITEM_PREVIEW).sort()).toEqual([...items.map((item) => item.id)].sort())
+    for (const item of items) {
+      expect(PREVIEW_KINDS.includes(previewKind(item.id))).toBe(true)
+    }
+    // Official block types stay one row each (not merged).
+    const ids = new Set(items.map((item) => item.id))
+    for (const type of OFFICIAL_BLOCK_TYPES) {
+      expect(ids.has(type)).toBe(true)
     }
   })
 

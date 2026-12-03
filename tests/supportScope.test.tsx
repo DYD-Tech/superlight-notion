@@ -31,7 +31,7 @@ afterEach(async () => {
 })
 
 describe('SupportScopePanel', () => {
-  it('renders every group in two columns and lists every matrix item', async () => {
+  it('renders every group in three columns and lists every matrix item', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const el = await render(<SupportScopePanel onClose={() => undefined} />)
     expect(el.querySelector('#support-scope-title')?.textContent).toBe('支持范围')
@@ -40,14 +40,20 @@ describe('SupportScopePanel', () => {
     expect(el.querySelectorAll('.support-group')).toHaveLength(SUPPORT_GROUPS.length)
     for (const group of SUPPORT_GROUPS) {
       expect(el.textContent).toContain(group.title)
-      const supported = group.items.filter((item) => item.status !== 'unsupported')
-      const unsupported = group.items.filter((item) => item.status === 'unsupported')
-      for (const item of [...supported, ...unsupported]) {
+      for (const item of group.items) {
         expect(el.textContent, item.id).toContain(item.label)
       }
     }
     expect(el.querySelectorAll('.support-card')).toHaveLength(allSupportItems().length)
     expect(el.querySelectorAll('.support-cols')).toHaveLength(SUPPORT_GROUPS.length)
+    expect(el.querySelectorAll('.support-col')).toHaveLength(SUPPORT_GROUPS.length * 3)
+    expect(el.querySelector('.support-card-sample .notion-h1')?.textContent).toBe('标题 1')
+    expect(el.querySelector('.support-card-sample .notion-h2')?.textContent).toBe('标题 2')
+    expect(el.querySelector('.support-card-sample .notion-h3')?.textContent).toBe('标题 3')
+    expect(el.querySelector('.support-card-sample .notion-text')?.textContent).toContain('段落')
+    expect(el.querySelector('.support-card-sample .notion-quote')?.textContent).toBe('引用')
+    expect(el.querySelector('.support-card-sample .notion-list-disc')).not.toBeNull()
+    expect(el.querySelector('.support-card-sample .notion-list-numbered')).not.toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
     fetchSpy.mockRestore()
   })
