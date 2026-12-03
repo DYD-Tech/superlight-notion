@@ -100,7 +100,7 @@ describe('GET /api/database/:id — read-only database page', () => {
     expect(data.view.nextCursor).toBeNull()
     expect(data.view.error).toBeUndefined()
     expect(data.parentRef).toEqual({ type: 'page', id: PARENT })
-    expect(notionCalls(calls)).toEqual(['GET /v1/databases/:db', 'POST /v1/databases/:db/query'])
+    expect(notionCalls(calls)).toEqual(['POST /v1/databases/:db/query', 'GET /v1/databases/:db'])
   })
 
   it('small database: one page of rows, hasMore false, no cursor', async () => {
@@ -220,7 +220,8 @@ describe('GET /api/database/:id — read-only database page', () => {
     expect(data.view.rows).toEqual([])
     expect(data.view.hasMore).toBe(false)
     expect(data.parentRef).toBeNull()
-    expect(calls.filter((c) => c.path.endsWith('/query'))).toHaveLength(0) // no query after a failed schema read
+    // Query comes first; if it succeeds but the schema is unreadable, the page is unreadable too.
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'GET'])
   })
 
   it('rejects an invalid id and a malformed cursor before calling Notion', async () => {

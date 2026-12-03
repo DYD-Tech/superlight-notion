@@ -135,6 +135,30 @@ export function rowTitle(row: DatabaseRow, properties: DatabasePropertySchema[])
   return '无标题'
 }
 
+/**
+ * Columns for a linked view, whose schema cannot be retrieved: the property names, ids and types
+ * found on the returned rows. Title first, then the rest by name, so the order is stable.
+ */
+export function propertiesFromRows(
+  rows: Array<{ properties?: Record<string, unknown> | null }>
+): DatabasePropertySchema[] {
+  const found = new Map<string, DatabasePropertySchema>()
+  for (const row of rows) {
+    for (const [name, value] of Object.entries(row.properties ?? {})) {
+      if (found.has(name) || !value || typeof value !== 'object') continue
+      const prop = value as { id?: unknown; type?: unknown }
+      found.set(name, {
+        id: typeof prop.id === 'string' && prop.id ? prop.id : name,
+        name,
+        type: typeof prop.type === 'string' && prop.type ? prop.type : 'rich_text'
+      })
+    }
+  }
+  const list = [...found.values()]
+  const byName = (a: DatabasePropertySchema, b: DatabasePropertySchema) => a.name.localeCompare(b.name, 'zh-Hans')
+  return [...list.filter((p) => p.type === 'title').sort(byName), ...list.filter((p) => p.type !== 'title').sort(byName)]
+}
+
 export function emptyDatabaseView(id: string, error = 'unavailable'): DatabaseView {
   return { id, title: '', icon: null, properties: [], rows: [], hasMore: false, error }
 }

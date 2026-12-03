@@ -12,6 +12,7 @@ import {
   findBlockElement,
   findTextHost,
   isCheckboxClick,
+  summaryClickKind,
   isChecked,
   isEditableBlock,
   lastEditedOf,
@@ -230,7 +231,15 @@ export function PageView({
         if (editingId.current) teardownEditor(true)
         return
       }
+      const summaryClick = summaryClickKind(target)
+      if (summaryClick === 'arrow') {
+        // Only the arrow: let the browser expand/collapse; do not mount an editor in the title line.
+        if (editingId.current) teardownEditor(true)
+        return
+      }
       startEditor(blockEl, blockId, ev)
+      // Clicking a toggle's title edits it; only the arrow expands/collapses (as in Notion).
+      if (summaryClick === 'title') ev.preventDefault()
     }
 
     const onKeyDown = (event: Event) => {

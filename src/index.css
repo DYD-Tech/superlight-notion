@@ -489,6 +489,16 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
   caret-color: currentColor;
 }
 
+/*
+ * A toggle's title lives in <summary> next to the disclosure arrow. The inline editor is a block
+ * <div>; inside the (inline) heading/summary it would break the line and push the title below the
+ * arrow. Keep it inline there so expanding/collapsing never moves the title.
+ */
+summary .sln-editor {
+  display: inline;
+  width: auto;
+}
+
 .unsupported-block {
   margin: 8px 0;
   padding: 10px 12px;
@@ -614,6 +624,17 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
   align-items: center;
 }
 .db-table-icon { font-size: 16px; }
+.db-table-tag { font-size: 12px; font-weight: 400; }
+.db-open-link {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.db-open-link:hover { color: var(--ink); text-decoration: underline; }
+.db-page-note .db-open-link { margin-left: 0; font-size: inherit; text-decoration: underline; }
 .db-table-scroll { overflow-x: auto; }
 .db-table {
   width: 100%;

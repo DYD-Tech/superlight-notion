@@ -231,11 +231,12 @@ describe('minimal-request database fetch', () => {
       return undefined
     })
     const result = await getRecordMap(client, ROOT)
-    expect(result.databases[DB_A].error).toBe('unavailable')
+    expect(result.databases[DB_A].error).toBe('unreadable')
     expect(result.databases[DB_A].rows).toEqual([])
     expect(result.databases[DB_B].title).toBe('Ok')
     expect(result.databases[DB_B].rows).toHaveLength(1)
-    expect(calls.some((c) => c.method === 'POST' && c.path === `/v1/databases/${DB_A}/query`)).toBe(false)
+    // Query comes first; once it fails there is no schema retrieve for that database.
+    expect(calls.filter((c) => c.path.includes(DB_A)).map((c) => `${c.method} ${c.path.endsWith('/query') ? 'query' : 'retrieve'}`)).toEqual(['POST query'])
   })
 
   it('does not query databases inside lazy toggles until children are fetched', async () => {

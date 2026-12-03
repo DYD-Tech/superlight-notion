@@ -120,6 +120,13 @@ export interface DatabaseView {
   hasMore: boolean
   /** Notion's `next_cursor` for the next page of rows; null/absent when there is none. */
   nextCursor?: string | null
+  /**
+   * A linked view of a database: Notion cannot retrieve its schema, so it is shown as the raw
+   * source table (every row, columns built from the rows). No view filter/sort/grouping is applied.
+   */
+  linked?: boolean
+  /** The source database's id, when the rows say which database they belong to (no extra request). */
+  sourceId?: string | null
   error?: string | null
 }
 

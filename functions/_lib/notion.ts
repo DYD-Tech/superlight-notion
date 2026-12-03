@@ -6,7 +6,12 @@ import {
   type DatabaseRowsPage,
   type DatabaseView
 } from '../../shared/types'
-import { databaseTitleFromSchema, emptyDatabaseView, orderDatabaseProperties } from '../../shared/database'
+import {
+  databaseTitleFromSchema,
+  emptyDatabaseView,
+  orderDatabaseProperties,
+  propertiesFromRows
+} from '../../shared/database'
 import { parentRefFromNotion, type AncestorRef } from '../../shared/ancestors'
 import { parsePageId, toUuid } from '../../shared/ids'
 import { HttpError } from './env'
@@ -406,13 +411,72 @@ export async function queryDatabaseRows(
   return rowsPageFromQuery(query)
 }
 
-/** Schema + first page of rows (2 requests), plus where the database says its parent is. */
+function compactId(id: string): string {
+  return id.replace(/-/g, '').toLowerCase()
+}
+
+/** Notion: "Database retrievals do not support linked databases." (400). */
+function isLinkedDatabaseError(err: unknown): boolean {
+  return err instanceof HttpError && err.status === 400 && /linked database/i.test(err.message)
+}
+
+/**
+ * If the first row belongs to a different database than the one we queried, the id is a linked
+ * view and the row's parent names the source database. Returns that source id, else null.
+ */
+function linkedSourceId(results: OfficialPage[], databaseId: string): string | null {
+  const parent = results[0]?.parent as { type?: string; database_id?: string } | undefined
+  if (parent?.type !== 'database_id' || !parent.database_id) return null
+  return compactId(parent.database_id) === compactId(databaseId) ? null : parent.database_id
+}
+
+function linkedView(
+  databaseId: string,
+  query: NotionList<OfficialPage>,
+  sourceId: string | null
+): { view: DatabaseView; parentRef: AncestorRef | null } {
+  const first = rowsPageFromQuery(query)
+  return {
+    view: {
+      id: databaseId,
+      title: '',
+      icon: null,
+      properties: propertiesFromRows(first.rows),
+      rows: first.rows,
+      hasMore: first.hasMore,
+      nextCursor: first.nextCursor,
+      linked: true,
+      sourceId
+    },
+    parentRef: null
+  }
+}
+
+/**
+ * First page of rows plus the schema, and where the database says its parent is.
+ * Query first (1 request): its rows name their source database, which tells a linked view apart
+ * with no failing call. A normal database then costs 2 requests; a linked view costs 1 (its schema
+ * cannot be retrieved, so columns come from the rows). A linked view with 0 rows is detected by
+ * the 400 on the schema request instead.
+ */
 export async function retrieveDatabaseWithParent(
   client: NotionClient,
   databaseId: string
 ): Promise<{ view: DatabaseView; parentRef: AncestorRef | null }> {
-  const schema = await client.databases.retrieve({ database_id: databaseId })
-  const first = await queryDatabaseRows(client, databaseId)
+  const query = await client.databases.query({
+    database_id: databaseId,
+    page_size: DATABASE_QUERY_PAGE_SIZE
+  })
+  const sourceId = linkedSourceId(query.results ?? [], databaseId)
+  if (sourceId) return linkedView(databaseId, query, sourceId)
+  let schema: OfficialDatabase
+  try {
+    schema = await client.databases.retrieve({ database_id: databaseId })
+  } catch (err) {
+    if (isLinkedDatabaseError(err)) return linkedView(databaseId, query, null)
+    throw err
+  }
+  const first = rowsPageFromQuery(query)
   return {
     view: {
       id: schema.id || databaseId,
@@ -434,6 +498,11 @@ export async function retrieveDatabaseView(
   return (await retrieveDatabaseWithParent(client, databaseId)).view
 }
 
+/** A real 403/404 reads as "unreadable"; anything else (429, 5xx, network) stays generic. */
+function unreadableOrUnavailable(err: unknown): string {
+  return err instanceof HttpError && (err.status === 403 || err.status === 404) ? 'unreadable' : 'unavailable'
+}
+
 export async function loadDatabaseViews(
   client: NotionClient,
   ids: string[]
@@ -447,8 +516,8 @@ export async function loadDatabaseViews(
         pool.enqueue(async () => {
           try {
             databases[id] = await retrieveDatabaseView(client, id)
-          } catch {
-            databases[id] = emptyDatabaseView(id)
+          } catch (err) {
+            databases[id] = emptyDatabaseView(id, unreadableOrUnavailable(err))
           } finally {
             resolve()
           }
@@ -491,8 +560,8 @@ async function resolveLean(client: NotionClient, rootId: string, seedPage?: Offi
       dbPool.enqueue(async () => {
         try {
           databases[databaseId] = await retrieveDatabaseView(client, databaseId)
-        } catch {
-          databases[databaseId] = emptyDatabaseView(databaseId)
+        } catch (err) {
+          databases[databaseId] = emptyDatabaseView(databaseId, unreadableOrUnavailable(err))
         } finally {
           resolve()
         }

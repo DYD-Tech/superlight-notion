@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DatabasePropertySchema, DatabaseRow, DatabaseRowsPage, DatabaseView } from '@shared/types'
+import { notionPageUrl } from '@shared/ids'
 import { api } from '../api'
 import {
   checkboxChecked,
@@ -7,6 +8,19 @@ import {
   isCheckboxProperty,
   rowTitle
 } from '@shared/database'
+
+/** Where "在 Notion 中打开" goes: the source database when known, else the block/database id. Built from ids we already have. */
+export function databaseNotionUrl(view: Pick<DatabaseView, 'id' | 'sourceId'>): string {
+  return notionPageUrl(view.sourceId || view.id)
+}
+
+export function OpenInNotionLink({ view }: { view: Pick<DatabaseView, 'id' | 'sourceId'> }) {
+  return (
+    <a className="db-open-link" href={databaseNotionUrl(view)} target="_blank" rel="noopener noreferrer">
+      在 Notion 中打开
+    </a>
+  )
+}
 
 type FetchMoreRows = (databaseId: string, cursor: string) => Promise<DatabaseRowsPage>
 
@@ -48,9 +62,15 @@ export function DatabaseTable({
   if (view.error) {
     return (
       <div className="db-table-wrap">
-        {showTitle && view.title ? (
-          <div className="db-table-title">{view.icon ? `${view.icon} ` : ''}{view.title}</div>
-        ) : null}
+        <div className="db-table-title">
+          {showTitle && view.title ? (
+            <span>
+              {view.icon ? `${view.icon} ` : ''}
+              {view.title}
+            </span>
+          ) : null}
+          <OpenInNotionLink view={view} />
+        </div>
         <div className="db-table-error" role="alert">
           {view.error === 'unreadable'
             ? '无法读取此数据库：它可能没有分享给当前连接，或已被删除。请在 Notion 中把它分享给集成后重试。'
@@ -85,12 +105,16 @@ export function DatabaseTable({
 
   return (
     <div className="db-table-wrap">
-      {showTitle ? (
-        <div className="db-table-title">
-          {view.icon ? <span className="db-table-icon">{view.icon}</span> : null}
-          <span>{view.title || '无标题'}</span>
-        </div>
-      ) : null}
+      <div className="db-table-title">
+        {showTitle ? (
+          <>
+            {view.icon ? <span className="db-table-icon">{view.icon}</span> : null}
+            <span>{view.title || (view.linked ? '关联视图' : '无标题')}</span>
+          </>
+        ) : null}
+        {view.linked ? <span className="db-table-tag muted">关联视图 · 显示原数据库的全部行和列</span> : null}
+        <OpenInNotionLink view={view} />
+      </div>
       <div className="db-table-scroll">
         <table className="db-table">
           <thead>

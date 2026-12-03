@@ -1,5 +1,5 @@
 import type { DatabaseView } from '@shared/types'
-import { DatabaseTable } from './DatabaseTable'
+import { DatabaseTable, OpenInNotionLink } from './DatabaseTable'
 import { TableIcon } from './PageIconView'
 
 const mapPageUrl = (id: string) => `/?p=${id.replace(/-/g, '')}`
@@ -25,9 +25,12 @@ export default function DatabasePage({
         ) : (
           <TableIcon className="db-page-icon-glyph" size={36} />
         )}
-        <span>{view.title || '无标题'}</span>
+        <span>{view.title || (view.linked ? '关联视图' : '无标题')}</span>
       </h1>
-      <p className="db-page-note muted">只读数据库视图 · 要修改或使用看板、日历等视图，请在 Notion 中打开。</p>
+      <p className="db-page-note muted">
+        只读表格，显示全部行和列 · 不支持视图的筛选、排序、分组，也不支持看板、日历等布局。{' '}
+        <OpenInNotionLink view={view} />
+      </p>
       <DatabaseTable
         view={view}
         showTitle={false}

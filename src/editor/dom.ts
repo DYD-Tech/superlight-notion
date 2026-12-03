@@ -28,6 +28,20 @@ export function blockIdFromElement(el: HTMLElement | null): string | null {
   return toUuid(m[1])
 }
 
+/**
+ * Where a click landed inside a toggle's `<summary>`.
+ * - `arrow`: on the summary itself (the disclosure arrow or the empty space beside the title): only
+ *   expands/collapses; it must not start editing or move anything.
+ * - `title`: on the title text (or the open editor): edits the title and does not toggle, as in Notion.
+ * - `null`: not in a summary.
+ */
+export function summaryClickKind(target: EventTarget | null): 'arrow' | 'title' | null {
+  if (!(target instanceof Element)) return null
+  const summary = target.closest('summary')
+  if (!summary) return null
+  return target === summary ? 'arrow' : 'title'
+}
+
 export function isCheckboxClick(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   return Boolean(target.closest('.notion-property-checkbox, .notion-to-do-item .notion-property'))
