@@ -9,7 +9,9 @@ import { LoginForm } from './components/LoginForm'
 import { PageView } from './components/PageView'
 import { SaveStatus } from './components/SaveStatus'
 import { RequestMeter } from './components/RequestMeter'
+import { Breadcrumb } from './components/Breadcrumb'
 import { Sidebar } from './components/Sidebar'
+import { pathTo } from './pageTree'
 import type { SaveStatus as Status } from './editor/saveQueue'
 
 function pageIdFromUrl(): string | null {
@@ -178,6 +180,19 @@ export default function App() {
     document.title = title
   }, [title])
 
+  const trail = useMemo(() => pathTo(pages, pageId), [pages, pageId])
+
+  const logout = useCallback(() => {
+    void api.logout().then(() => {
+      setAuth('login')
+      setAuthMode(null)
+      setWorkspaceName(null)
+      setPayload(null)
+      setRecordMap(null)
+      setDatabases({})
+    })
+  }, [])
+
   if (auth === 'loading') {
     return <div className="centered muted">加载中…</div>
   }
@@ -209,18 +224,16 @@ export default function App() {
         open={sidebarOpen}
         onToggle={() => setSidebarOpen((v) => !v)}
         showReauth={authMode === 'oauth'}
+        workspaceName={workspaceName}
+        darkMode={darkMode}
+        onToggleTheme={() => setDarkMode((v) => !v)}
+        onLogout={logout}
       />
       <div className="main">
         <header className="topbar">
-          <div className="topbar-titles">
-            {workspaceName ? <div className="workspace-name">{workspaceName}</div> : null}
-            <div className="topbar-title">{title}</div>
-          </div>
+          <Breadcrumb trail={trail} title={title} onSelect={onSelect} />
           <div className="topbar-actions">
             <SaveStatus status={status} message={statusMsg} />
-            <button type="button" onClick={() => setDarkMode((v) => !v)}>
-              {darkMode ? '浅色' : '深色'}
-            </button>
             {pageId ? (
               <a
                 className="open-notion"
@@ -231,21 +244,6 @@ export default function App() {
                 在 Notion 中打开
               </a>
             ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                void api.logout().then(() => {
-                  setAuth('login')
-                  setAuthMode(null)
-                  setWorkspaceName(null)
-                  setPayload(null)
-                  setRecordMap(null)
-                  setDatabases({})
-                })
-              }}
-            >
-              退出
-            </button>
           </div>
         </header>
         {error ? (

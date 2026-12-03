@@ -39,6 +39,7 @@ To make first page loads faster and stay within the rate budget, prefer a flat n
 - Avoid deep page nesting. In default `notion-compat`, each extra level used to cost 2 additional ancestor-chain breadcrumb requests. The latest optimizations removed that upward crawl, but a shallow structure is still cleaner and easier to maintain.
 - Keep sibling blocks on a single page at or under 100, so `blocks.children.list` does not paginate (one request per 100 blocks).
 - In OAuth mode the sidebar uses `POST /v1/search` (`filter.object = page`) with `page_size` 100. When there are 100 or fewer authorized pages, a single request returns the full nested tree (including `parent.page_id`). The frontend assembles that into a collapsible tree; it does not need per-level fetches.
+- Sidebar page icons come from the `icon` field already in that search response (emoji as plain text; Notion-hosted file / custom emoji icons through `/api/img`; external and native `notion.so/icons` icons loaded directly, all `loading="lazy"`, falling back to a document glyph). They add **no** Notion API requests — only browser image fetches, and only for rows near the viewport. `Ctrl/Cmd+K` focuses the sidebar search (it still inserts a link while a block is being edited).
 
 ## Recent optimizations（近期核心优化记录）
 

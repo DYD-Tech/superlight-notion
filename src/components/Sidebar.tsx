@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SearchPage } from '@shared/types'
+import { notionPageUrl } from '@shared/ids'
 import {
   buildPageTree,
   collectExpandIds,
   compactId,
   type PageTreeNode
 } from '../pageTree'
+import { PageIconView } from './PageIconView'
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '')
 
 export function Sidebar({
   pages,
@@ -15,7 +19,11 @@ export function Sidebar({
   onSelect,
   open,
   onToggle,
-  showReauth
+  showReauth,
+  workspaceName,
+  darkMode,
+  onToggleTheme,
+  onLogout
 }: {
   pages: SearchPage[]
   currentId: string | null
@@ -25,9 +33,14 @@ export function Sidebar({
   open: boolean
   onToggle: () => void
   showReauth?: boolean
+  workspaceName?: string | null
+  darkMode?: boolean
+  onToggleTheme?: () => void
+  onLogout?: () => void
 }) {
   const tree = useMemo(() => buildPageTree(pages), [pages])
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const extra = collectExpandIds(pages, currentId, Boolean(query.trim()))
@@ -37,6 +50,22 @@ export function Sidebar({
       return next
     })
   }, [pages, currentId, query])
+
+  // Ctrl/Cmd+K focuses search. The block editor owns Ctrl/Cmd+K (insert link) while a block is being edited.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+      if (e.defaultPrevented) return
+      const target = e.target as HTMLElement | null
+      if (target?.isContentEditable || target?.closest?.('[contenteditable="true"]')) return
+      e.preventDefault()
+      if (window.matchMedia?.('(max-width: 800px)').matches && !open) onToggle()
+      searchRef.current?.focus()
+      searchRef.current?.select()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onToggle])
 
   function toggle(id: string) {
     const key = compactId(id)
@@ -48,6 +77,9 @@ export function Sidebar({
     })
   }
 
+  const searching = Boolean(query.trim())
+  const initial = (workspaceName || 'N').trim().charAt(0).toUpperCase() || 'N'
+
   return (
     <>
       <button type="button" className="sidebar-toggle" onClick={onToggle} aria-label="切换页面列表">
@@ -55,15 +87,29 @@ export function Sidebar({
       </button>
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="sidebar-head">
-          <div className="sidebar-heading">页面</div>
-          <input
-            type="search"
-            placeholder="搜索标题"
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            aria-label="搜索页面"
-          />
+          <label className="sidebar-search">
+            <SearchIcon />
+            <input
+              ref={searchRef}
+              type="search"
+              placeholder="搜索页面"
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (query) onQuery('')
+                  else (e.target as HTMLInputElement).blur()
+                }
+              }}
+              aria-label="搜索页面"
+              aria-keyshortcuts="Control+K Meta+K"
+            />
+            <kbd className="sidebar-kbd" aria-hidden="true">
+              {IS_MAC ? '⌘K' : 'Ctrl K'}
+            </kbd>
+          </label>
         </div>
+        <div className="sidebar-heading">{searching ? '搜索结果' : '页面'}</div>
         <nav className="sidebar-list" aria-label="页面列表">
           {pages.length === 0 ? (
             <div className="sidebar-empty">没有找到页面</div>
@@ -81,11 +127,31 @@ export function Sidebar({
             ))
           )}
         </nav>
-        {showReauth ? (
-          <a className="reauth-link" href="/api/oauth/start">
-            授权更多页面
-          </a>
-        ) : null}
+        <div className="sidebar-footer">
+          <div className="workspace-chip" title={workspaceName || undefined}>
+            <span className="workspace-avatar" aria-hidden="true">
+              {initial}
+            </span>
+            <span className="workspace-label">{workspaceName || 'Notion'}</span>
+          </div>
+          <div className="sidebar-footer-actions">
+            {showReauth ? (
+              <a className="footer-btn" href="/api/oauth/start" title="授权更多页面">
+                授权更多
+              </a>
+            ) : null}
+            {onToggleTheme ? (
+              <button type="button" className="footer-btn" onClick={onToggleTheme}>
+                {darkMode ? '浅色' : '深色'}
+              </button>
+            ) : null}
+            {onLogout ? (
+              <button type="button" className="footer-btn" onClick={onLogout}>
+                退出
+              </button>
+            ) : null}
+          </div>
+        </div>
       </aside>
     </>
   )
@@ -133,9 +199,19 @@ function TreeBranch({
           <span className="tree-chevron spacer" aria-hidden="true" />
         )}
         <button type="button" className="tree-page" onClick={() => onSelect(page.id)}>
-          <DocIcon />
+          <PageIconView icon={page.icon} />
           <span className="tree-title">{page.title || '无标题'}</span>
         </button>
+        <a
+          className="tree-open"
+          href={notionPageUrl(page.id)}
+          target="_blank"
+          rel="noreferrer"
+          title="在 Notion 中打开"
+          aria-label="在 Notion 中打开"
+        >
+          <OpenIcon />
+        </a>
       </div>
       {isOpen
         ? children.map((child) => (
@@ -175,17 +251,26 @@ function Chevron({ open }: { open: boolean }) {
   )
 }
 
-function DocIcon() {
+function SearchIcon() {
   return (
-    <svg className="tree-doc-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    <svg className="sidebar-search-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function OpenIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
       <path
-        d="M4.25 2.5h5.1L12 5.2v8.3a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8z"
+        d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.5"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.2"
+        strokeWidth="1.3"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <path d="M9.2 2.6v2.8H12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
     </svg>
   )
 }

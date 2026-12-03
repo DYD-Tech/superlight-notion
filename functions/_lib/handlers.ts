@@ -1,5 +1,6 @@
 import { splitRichTextItems } from '../../shared/richText'
 import { toUuid, notionPageUrl } from '../../shared/ids'
+import { normalizePageIcon } from '../../shared/icons'
 import type { OfficialRichText, SearchPage } from '../../shared/types'
 import { isEditableOfficialType } from '../../shared/types'
 import {
@@ -185,7 +186,8 @@ async function listPagesBySearch(client: NotionClient, query: string): Promise<S
       pages.push({
         id: page.id,
         title: pageTitle(page),
-        parentId: searchPageParentId(page.parent)
+        parentId: searchPageParentId(page.parent),
+        icon: normalizePageIcon(page.icon)
       })
     }
     cursor = res.next_cursor ?? undefined
@@ -209,13 +211,15 @@ async function listPagesUnderRoot(
     if (depth > WALK_DEPTH || pages.length >= WALK_MAX || seen.has(pageId)) return
     seen.add(pageId)
     let title = '无标题'
+    let icon: SearchPage['icon'] = null
     try {
       const page = await client.pages.retrieve({ page_id: pageId })
       title = pageTitle(page)
+      icon = normalizePageIcon(page.icon)
     } catch {
       title = '无标题'
     }
-    pages.push({ id: pageId, title, parentId })
+    pages.push({ id: pageId, title, parentId, icon })
     let cursor: string | undefined
     do {
       const res = await client.blocks.children.list({
@@ -261,7 +265,8 @@ async function listPagesUnderRoot(
       found.push({
         id: page.id,
         title: pageTitle(page),
-        parentId: parentIdOf(page.parent)
+        parentId: parentIdOf(page.parent),
+        icon: normalizePageIcon(page.icon)
       })
     }
   }

@@ -90,3 +90,18 @@ export function collectExpandIds(
 
   return ids
 }
+
+/** Ancestors of `id` (root first) followed by the page itself, from the flat page list. */
+export function pathTo(pages: SearchPage[], id: string | null): SearchPage[] {
+  if (!id) return []
+  const byId = new Map(pages.map((page) => [compactId(page.id), page]))
+  const path: SearchPage[] = []
+  const seen = new Set<string>()
+  let current = byId.get(compactId(id))
+  while (current && !seen.has(compactId(current.id))) {
+    seen.add(compactId(current.id))
+    path.unshift(current)
+    current = current.parentId ? byId.get(compactId(current.parentId)) : undefined
+  }
+  return path
+}

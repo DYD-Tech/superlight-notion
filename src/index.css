@@ -1,7 +1,7 @@
 :root {
   color-scheme: light;
   --bg: #ffffff;
-  --bg-sidebar: #f7f7f5;
+  --bg-sidebar: #f9f8f7;
   --bg-app: #fbfbfa;
   --bg-elev: #ffffff;
   --ink: #37352f;
@@ -9,6 +9,12 @@
   --line: rgba(55, 53, 47, 0.09);
   --hover: rgba(55, 53, 47, 0.08);
   --selected: rgba(55, 53, 47, 0.08);
+  --sb-hover: #eeeceb;
+  --sb-selected: #eeeceb;
+  --sb-text: #5f5e59;
+  --sb-label: #7d7a75;
+  --sb-icon: #8e8b86;
+  --divider: rgba(55, 53, 47, 0.09);
   --accent: #2383e2;
   --accent-soft: rgba(35, 131, 226, 0.12);
   --danger: #eb5757;
@@ -17,7 +23,10 @@
   --topbar-height: 45px;
   --row-height: 30px;
   --radius: 4px;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif, "PingFang SC", "Noto Sans SC";
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+  --notion-font: var(--sans);
+  /* Notion's green text; react-notion-x calls it "teal". */
+  --notion-teal: rgb(15, 123, 108);
 }
 
 :root.dark {
@@ -31,6 +40,12 @@
   --line: rgba(255, 255, 255, 0.09);
   --hover: rgba(255, 255, 255, 0.055);
   --selected: rgba(255, 255, 255, 0.055);
+  --sb-hover: #2c2c2c;
+  --sb-selected: #2c2c2c;
+  --sb-text: #bcbab6;
+  --sb-label: #ada9a3;
+  --sb-icon: #8e8b86;
+  --divider: rgba(255, 255, 255, 0.094);
   --accent: #528cca;
   --accent-soft: rgba(35, 131, 226, 0.18);
   --danger: #e03e3e;
@@ -65,15 +80,16 @@ a { color: var(--accent); }
   width: var(--sidebar);
   flex-shrink: 0;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  position: sticky;
+  top: 0;
   color: var(--ink);
 }
 
 .sidebar-head {
-  padding: 12px 10px 8px;
+  padding: 10px 8px 4px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -81,32 +97,115 @@ a { color: var(--accent); }
 
 .sidebar-heading {
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  padding: 0 6px;
+  font-weight: 500;
+  color: var(--sb-label);
+  padding: 8px 14px 4px;
 }
 
-.sidebar-head input {
-  width: 100%;
-  border: 0;
-  background: var(--hover);
-  color: var(--ink);
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
   border-radius: 6px;
-  padding: 6px 10px;
+  color: var(--sb-label);
+  cursor: text;
+}
+.sidebar-search:hover,
+.sidebar-search:focus-within {
+  background: var(--sb-hover);
+}
+.sidebar-search-icon { flex-shrink: 0; }
+.sidebar-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
   outline: none;
+  font-size: 14px;
+  -webkit-appearance: none;
+  appearance: none;
 }
-.sidebar-head input::placeholder {
-  color: var(--muted);
+.sidebar-search input::placeholder {
+  color: var(--sb-label);
 }
-.sidebar-head input:focus {
-  box-shadow: 0 0 0 1px var(--line);
+.sidebar-search input::-webkit-search-cancel-button { display: none; }
+.sidebar-kbd {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(42, 28, 0, 0.07);
+  color: var(--sb-label);
 }
+.dark .sidebar-kbd { background: rgba(255, 255, 255, 0.08); }
+.sidebar-search:focus-within .sidebar-kbd { display: none; }
 
 .sidebar-list {
   overflow: auto;
-  padding: 2px 6px 12px;
+  padding: 2px 8px 12px;
   flex: 1;
+}
+
+.sidebar-footer {
+  border-top: 1px solid var(--line);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.workspace-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+  min-width: 0;
+}
+.workspace-avatar {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: #5f5e59;
+}
+.dark .workspace-avatar { background: #8e8b86; color: #191919; }
+.workspace-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sb-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.footer-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--sb-label);
+  cursor: pointer;
+  text-decoration: none;
+}
+.footer-btn:hover {
+  background: var(--sb-hover);
+  color: var(--ink);
 }
 
 .sidebar-empty, .muted, .centered {
@@ -137,11 +236,11 @@ a { color: var(--accent); }
 }
 
 .tree-row:hover {
-  background: var(--hover);
+  background: var(--sb-hover);
 }
 
 .tree-row.active {
-  background: var(--selected);
+  background: var(--sb-selected);
 }
 
 .tree-chevron {
@@ -160,8 +259,9 @@ a { color: var(--accent); }
 }
 
 .tree-chevron:hover {
-  background: var(--hover);
+  background: rgba(55, 53, 47, 0.08);
 }
+.dark .tree-chevron:hover { background: rgba(255, 255, 255, 0.08); }
 
 .tree-chevron.spacer {
   pointer-events: none;
@@ -194,16 +294,45 @@ a { color: var(--accent); }
 
 .tree-doc-icon {
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--sb-icon);
 }
+.page-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.page-icon-img { object-fit: cover; border-radius: 3px; }
+.page-icon-native { object-fit: contain; border-radius: 0; }
+.dark .page-icon-native { filter: invert(0.8); }
+.tree-open {
+  flex-shrink: 0;
+  display: none;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--sb-icon);
+}
+.tree-row:hover .tree-open,
+.tree-open:focus-visible { display: grid; }
+.tree-open:hover { background: rgba(55, 53, 47, 0.08); color: var(--ink); }
+.dark .tree-open:hover { background: rgba(255, 255, 255, 0.08); }
 
 .tree-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
+  font-weight: 500;
   line-height: 1.3;
+  color: var(--sb-text);
 }
+.tree-row.active .tree-title { color: var(--ink); }
 
 .sidebar-toggle {
   display: none;
@@ -232,30 +361,50 @@ a { color: var(--accent); }
   justify-content: space-between;
   gap: 12px;
   height: var(--topbar-height);
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 12px 0 16px;
   background: var(--bg);
   position: sticky;
   top: 0;
   z-index: 5;
 }
 
-.topbar-titles {
+.breadcrumb {
+  display: flex;
+  align-items: center;
   min-width: 0;
-}
-.workspace-name {
-  font-size: 12px;
-  color: var(--muted);
+  flex: 1;
+  height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topbar-title {
-  font-weight: 560;
   font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.crumb-wrap { display: inline-flex; align-items: center; flex-shrink: 1; min-width: 0; }
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+button.crumb:hover { background: var(--hover); color: var(--ink); }
+.crumb.current {
+  color: var(--ink);
+  cursor: default;
+  max-width: none;
+  flex: 0 1 auto;
+  font-weight: 500;
+}
+.crumb-text { overflow: hidden; text-overflow: ellipsis; }
+.crumb-sep { color: var(--muted); opacity: 0.6; padding: 0 2px; }
+@media (max-width: 800px) {
+  .crumb-wrap { display: none; }
 }
 
 .topbar-actions {
@@ -666,4 +815,31 @@ html.dark .req-meter-plan button.on {
   white-space: pre-wrap;
   overflow-x: auto;
   max-width: 100%;
+}
+
+/* ---- Notion look: typography, colour bars, columns, divider ---- */
+.notion-title { font-weight: 700; }
+.notion-hr { border-bottom-color: var(--divider); }
+.notion-spacer { flex: 0 0 auto; width: min(46px, 4vw); }
+
+/* Coloured heading / text blocks are full-width rounded bars, like Notion. */
+.notion-h[class*="_background"],
+.notion-text[class*="_background"] {
+  display: block;
+  width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+/* Match Notion's dark page colour (#191919) instead of react-notion-x's #2f3437. */
+.dark .dark-mode {
+  --bg-color: #191919;
+  --bg-color-0: rgba(255, 255, 255, 0.094);
+  --bg-color-1: rgba(255, 255, 255, 0.055);
+}
+
+/* Cheap safeguard for long page lists: skip layout/paint of off-screen rows. */
+.tree-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30px;
 }

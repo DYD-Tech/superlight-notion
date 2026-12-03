@@ -39,6 +39,7 @@
 - 避免过深的页面层级嵌套。在默认 `notion-compat` 中，每深一层会多出 2 次祖先链面包屑请求。最新优化已移除向上爬查，但浅层结构依然更清爽、更易维护。
 - 单页同级块尽量控制在 100 个以内，避免触发 `blocks.children.list` 翻页（每 100 块一次请求）。
 - 侧边栏在 OAuth 模式下走 `POST /v1/search`（`filter.object = page`），`page_size` 为 100。授权页面在 100 个以内时，一次请求即可拿到完整嵌套目录树（含 `parent.page_id`），由前端拼成可折叠树，不必按层级逐层请求。
+- 侧边栏页面图标取自同一次搜索响应里已有的 `icon` 字段（emoji 直接当文字渲染；Notion 托管的文件图标与自定义 emoji 走 `/api/img`；外链图标和原生 `notion.so/icons` 图标由浏览器直接加载，一律 `loading="lazy"`，失败时退回文档图标）。它们**不会**增加 Notion API 请求，只会产生浏览器图片请求，且只加载视口附近的行。`Ctrl/Cmd+K` 聚焦侧边栏搜索（正在编辑某个块时仍然是插入链接）。
 
 ## 近期核心优化记录（Recent optimizations）
 

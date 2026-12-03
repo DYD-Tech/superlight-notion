@@ -1,3 +1,5 @@
+import type { PageIcon } from './icons'
+
 export const EDITABLE_OFFICIAL_TYPES = [
   'paragraph',
   'heading_1',
@@ -68,7 +70,8 @@ export interface SearchPage {
   id: string
   title: string
   parentId: string | null
-  icon?: string | null
+  /** Notion's own page icon, taken from data we already fetch. */
+  icon?: PageIcon | null
 }
 
 export const RICH_TEXT_ITEM_MAX = 2000
