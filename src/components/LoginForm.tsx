@@ -4,12 +4,14 @@ export function LoginForm({
   oauthEnabled,
   passwordEnabled,
   errorMessage,
-  onLogin
+  onLogin,
+  onOpenGuide
 }: {
   oauthEnabled: boolean
   passwordEnabled: boolean
   errorMessage?: string | null
   onLogin: (password: string) => Promise<void>
+  onOpenGuide?: () => void
 }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(errorMessage ?? null)
@@ -58,6 +60,13 @@ export function LoginForm({
         ) : null}
         {!oauthEnabled && !passwordEnabled ? (
           <p className="muted">还没有配置 Notion OAuth 或开发回退登录。</p>
+        ) : null}
+        {onOpenGuide ? (
+          <p className="login-guide">
+            <button type="button" className="footer-btn" onClick={onOpenGuide}>
+              使用说明
+            </button>
+          </p>
         ) : null}
       </div>
     </div>

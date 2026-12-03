@@ -24,7 +24,8 @@ export function Sidebar({
   darkMode,
   onToggleTheme,
   onLogout,
-  onOpenSupport
+  onOpenSupport,
+  onOpenGuide
 }: {
   pages: SearchPage[]
   currentId: string | null
@@ -39,6 +40,7 @@ export function Sidebar({
   onToggleTheme?: () => void
   onLogout?: () => void
   onOpenSupport?: () => void
+  onOpenGuide?: () => void
 }) {
   const tree = useMemo(() => buildPageTree(pages), [pages])
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -137,6 +139,12 @@ export function Sidebar({
             <span className="workspace-label">{workspaceName || 'Notion'}</span>
           </div>
           <div className="sidebar-footer-actions">
+            {onOpenGuide ? (
+              <button type="button" className="footer-btn" onClick={onOpenGuide} title="使用说明">
+                <GuideIcon />
+                使用说明
+              </button>
+            ) : null}
             {onOpenSupport ? (
               <button type="button" className="footer-btn" onClick={onOpenSupport} title="查看支持范围">
                 <ScopeIcon />
@@ -255,6 +263,22 @@ function Chevron({ open }: { open: boolean }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  )
+}
+
+function GuideIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+      <path
+        d="M4 2.5h6.2L12.5 5v8.5H4z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M10.2 2.5V5H12.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M6 7.5h4M6 10h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   )
 }

@@ -10,6 +10,7 @@ import {
   type SupportItem,
   type SupportStatus
 } from '@shared/supportMatrix'
+import { pushAppView } from '../supportNav'
 
 const HEADING_COLORS = [
   'blue_background',
@@ -61,7 +62,17 @@ export function SupportScopePanel({ onClose }: { onClose: () => void }) {
       </div>
       <p className="support-scope-lead">
         Superlight 对照官方 Notion 的能力一览。每种块都按官方样式展示，方便一眼认出。本页数据写在前端，打开时
-        <strong>不会</strong>请求 Notion API。
+        <strong>不会</strong>请求 Notion API。也可先看
+        <a
+          href="?view=guide"
+          onClick={(event) => {
+            event.preventDefault()
+            pushAppView('guide')
+          }}
+        >
+          使用说明
+        </a>
+        。
       </p>
       <p className="support-scope-legend" aria-label="图例">
         <span>

@@ -13,9 +13,10 @@ import { Breadcrumb } from './components/Breadcrumb'
 import { Sidebar } from './components/Sidebar'
 import { pathTo } from './pageTree'
 import type { SaveStatus as Status } from './editor/saveQueue'
-import { isSupportView, pushSupportView } from './supportNav'
+import { pushAppView, viewFromUrl, type AppView } from './supportNav'
 
 const SupportScopePanel = lazy(() => import('./components/SupportScopePanel'))
+const GuidePanel = lazy(() => import('./components/GuidePanel'))
 
 function pageIdFromUrl(): string | null {
   const p = new URLSearchParams(window.location.search).get('p')
@@ -62,7 +63,7 @@ export default function App() {
     window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
   )
   const [loadingPage, setLoadingPage] = useState(false)
-  const [supportOpen, setSupportOpen] = useState(() => isSupportView())
+  const [panel, setPanel] = useState<AppView>(() => viewFromUrl())
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode)
@@ -152,7 +153,7 @@ export default function App() {
 
   useEffect(() => {
     const onPop = () => {
-      setSupportOpen(isSupportView())
+      setPanel(viewFromUrl())
       const id = pageIdFromUrl()
       if (id) setPageId(id)
     }
@@ -160,22 +161,22 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  const openSupport = useCallback(() => {
-    if (!isSupportView()) pushSupportView(true)
-    else setSupportOpen(true)
+  const openPanel = useCallback((view: Exclude<AppView, null>) => {
+    if (viewFromUrl() !== view) pushAppView(view)
+    else setPanel(view)
   }, [])
 
-  const closeSupport = useCallback(() => {
-    if (isSupportView()) pushSupportView(false)
-    else setSupportOpen(false)
+  const closePanel = useCallback(() => {
+    if (viewFromUrl()) pushAppView(null)
+    else setPanel(null)
   }, [])
 
   const onSelect = (id: string) => {
     const uuid = toUuid(id)
     if (!uuid) return
     setSidebarOpen(false)
-    if (isSupportView()) pushSupportView(false)
-    else setSupportOpen(false)
+    if (viewFromUrl()) pushAppView(null)
+    else setPanel(null)
     setPageId(uuid)
     void loadPage(uuid, true)
   }
@@ -194,8 +195,8 @@ export default function App() {
   }, [recordMap, pageId])
 
   useEffect(() => {
-    document.title = supportOpen ? '支持范围' : title
-  }, [title, supportOpen])
+    document.title = panel === 'support' ? '支持范围' : panel === 'guide' ? '使用说明' : title
+  }, [title, panel])
 
   const trail = useMemo(() => pathTo(pages, pageId), [pages, pageId])
 
@@ -215,6 +216,15 @@ export default function App() {
   }
 
   if (auth === 'login') {
+    if (panel === 'guide') {
+      return (
+        <div className="login-shell">
+          <Suspense fallback={<div className="centered muted">正在打开使用说明…</div>}>
+            <GuidePanel onClose={closePanel} />
+          </Suspense>
+        </div>
+      )
+    }
     return (
       <LoginForm
         oauthEnabled={oauthEnabled}
@@ -226,6 +236,7 @@ export default function App() {
           setError(null)
           await boot()
         }}
+        onOpenGuide={() => openPanel('guide')}
       />
     )
   }
@@ -245,21 +256,32 @@ export default function App() {
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((v) => !v)}
         onLogout={logout}
-        onOpenSupport={openSupport}
+        onOpenSupport={() => openPanel('support')}
+        onOpenGuide={() => openPanel('guide')}
       />
       <div className="main">
         <header className="topbar">
-          {supportOpen ? (
+          {panel ? (
             <nav className="breadcrumb" aria-label="页面路径">
+              <button type="button" className="crumb" onClick={closePanel}>
+                首页
+              </button>
+              <span className="crumb-sep" aria-hidden="true">
+                /
+              </span>
               <span className="crumb current" aria-current="page">
-                支持范围
+                {panel === 'guide' ? '使用说明' : '支持范围'}
               </span>
             </nav>
           ) : (
             <Breadcrumb trail={trail} title={title} onSelect={onSelect} />
           )}
           <div className="topbar-actions">
-            {supportOpen ? null : (
+            {panel === 'guide' ? (
+              <button type="button" className="support-scope-close" onClick={closePanel}>
+                关闭
+              </button>
+            ) : panel ? null : (
               <>
                 <SaveStatus status={status} message={statusMsg} />
                 {pageId ? (
@@ -284,9 +306,13 @@ export default function App() {
             </button>
           </div>
         ) : null}
-        {supportOpen ? (
+        {panel === 'support' ? (
           <Suspense fallback={<div className="centered muted">正在打开支持范围…</div>}>
-            <SupportScopePanel onClose={closeSupport} />
+            <SupportScopePanel onClose={closePanel} />
+          </Suspense>
+        ) : panel === 'guide' ? (
+          <Suspense fallback={<div className="centered muted">正在打开使用说明…</div>}>
+            <GuidePanel onClose={closePanel} showChrome={false} />
           </Suspense>
         ) : (
           <>

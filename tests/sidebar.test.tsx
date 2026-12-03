@@ -139,6 +139,7 @@ describe('Sidebar', () => {
     const onToggleTheme = vi.fn()
     const onLogout = vi.fn()
     const onOpenSupport = vi.fn()
+    const onOpenGuide = vi.fn()
     const el = await render(
       <Sidebar
         {...base}
@@ -146,6 +147,7 @@ describe('Sidebar', () => {
         onToggleTheme={onToggleTheme}
         onLogout={onLogout}
         onOpenSupport={onOpenSupport}
+        onOpenGuide={onOpenGuide}
         darkMode={false}
       />
     )
@@ -154,10 +156,12 @@ describe('Sidebar', () => {
     expect(el.querySelector('.workspace-label')?.textContent).toBe('Acme')
     expect(el.querySelector('.workspace-avatar')?.textContent).toBe('A')
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.footer-btn'))
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['支持范围', '深色', '退出'])
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['使用说明', '支持范围', '深色', '退出'])
     buttons[0]!.click()
     buttons[1]!.click()
     buttons[2]!.click()
+    buttons[3]!.click()
+    expect(onOpenGuide).toHaveBeenCalledTimes(1)
     expect(onOpenSupport).toHaveBeenCalledTimes(1)
     expect(onToggleTheme).toHaveBeenCalledTimes(1)
     expect(onLogout).toHaveBeenCalledTimes(1)
